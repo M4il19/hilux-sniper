@@ -3,7 +3,19 @@ name: marketplace-sniper
 on:
   schedule:
     - cron: "7,17,27,37,47,57 * * * *"   # about every 10 minutes
-  workflow_dispatch: {}      # lets you press "Run workflow" manually
+  workflow_dispatch:
+    inputs:
+      backfill_pages:
+        description: "Catch-up: look back this many pages per search phrase (0 = normal check)"
+        default: "0"
+      max_checks:
+        description: "Catch-up: max listings the AI checks this run"
+        default: "8"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
 
 concurrency:
   group: sniper
@@ -12,7 +24,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -34,7 +46,11 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python sniper.py
+        run: python sniper.py --backfill "${{ inputs.backfill_pages || 0 }}" --max-checks "${{ inputs.max_checks || 8 }}"
+
+      - name: Build listings page
+        if: always()
+        run: python sniper.py --export _site
 
       - name: Save memory
         if: always()
@@ -42,3 +58,20 @@ jobs:
         with:
           path: state
           key: sniper-state-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Package page
+        if: always()
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  publish:
+    needs: run
+    if: always()
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
