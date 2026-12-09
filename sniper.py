@@ -310,6 +310,32 @@ def fetch_item(listing_id: str, url: str | None = None) -> dict:
     return data
 
 
+def fetch_item_with_fallback(listing: dict) -> dict:
+    """Full ad details. The provider sometimes says 'not available' for live ads: then try the
+    ad's URL, and failing that, judge from what the search already gave us (title, price,
+    first photo) rather than leave a possible bargain waiting."""
+    try:
+        return fetch_item(listing["id"])
+    except HttpError as e:
+        if e.status != 404:
+            raise
+    try:
+        return fetch_item("", listing["url"])
+    except HttpError as e:
+        if e.status != 404:
+            raise
+    return {
+        "title": listing.get("title"),
+        "price": {"amount": listing.get("price")},
+        "location_text": listing.get("location"),
+        "photos": [{"url": listing["photo"]}] if listing.get("photo") else [],
+        "_limited": True,
+        "note": ("Full ad details (description, other photos) could not be fetched. Judge from "
+                 "the title, price and first photo only; say so in red_flags, use 'unknown' for "
+                 "anything you can't see, and have the seller message ask about it."),
+    }
+
+
 def item_description(item: dict) -> str:
     d = dig(item, "description", "redacted_description", "listing_description",
             "marketplace_listing_description", default="")
@@ -641,6 +667,11 @@ def esc(s) -> str:
     return html.escape(str(s or ""), quote=False)
 
 
+def deal_verdict(score) -> str:
+    s = int(score or 0)
+    return "Great deal" if s >= 7 else "Fair price" if s >= 5 else "Overpriced"
+
+
 def format_alert(listing: dict, a: dict, search: dict) -> tuple[str, str]:
     variant = a.get("variant", "unknown")
     conf = a.get("variant_confidence", "")
@@ -655,7 +686,7 @@ def format_alert(listing: dict, a: dict, search: dict) -> tuple[str, str]:
     ] if x)
     flags = a.get("red_flags") or []
     lines = [
-        f"🚨 <b>{esc(search['name'])}</b> · Deal score <b>{a.get('deal_score')}/10</b>",
+        f"🚨 <b>{esc(search['name'])}</b> · <b>{deal_verdict(a.get('deal_score'))}</b> ({a.get('deal_score')}/10)",
         f"<b>{esc(listing.get('title'))}</b>",
         f"🔗 <a href=\"{esc(listing.get('url'))}\">Open the ad on Facebook</a>",
         f"💰 {price}{fair}",
@@ -812,7 +843,7 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
             if not ok:
                 res.update(kind="screened", reason=why)
                 return res
-        item = fetch_item(listing["id"])
+        item = fetch_item_with_fallback(listing)
         listing["price"] = to_number(dig(item, "price.amount")) or listing["price"]
         listing["location"] = dig(item, "location_text") or listing["location"]
         a, usage = assess_listing(cfg, search, listing, item, comps[row["search"]], today)
