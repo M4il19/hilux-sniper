@@ -202,7 +202,8 @@ def open_db(path: Path) -> sqlite3.Connection:
     db.executescript(SCHEMA)
     # Columns added after the first version: add them to older databases.
     have = {r["name"] for r in db.execute("PRAGMA table_info(listings)")}
-    for col, typ in (("photo", "TEXT"), ("created", "TEXT"), ("found_by", "TEXT")):
+    for col, typ in (("photo", "TEXT"), ("created", "TEXT"), ("found_by", "TEXT"),
+                     ("verified_at", "TEXT"), ("misses", "INTEGER DEFAULT 0")):
         if col not in have:
             db.execute(f"ALTER TABLE listings ADD COLUMN {col} {typ}")
     db.commit()
@@ -844,6 +845,11 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
                 res.update(kind="screened", reason=why)
                 return res
         item = fetch_item_with_fallback(listing)
+        if item.get("_limited"):
+            seen = datetime.fromisoformat(row["last_seen"]) if row.get("last_seen") else None
+            if not seen or (datetime.now(seen.tzinfo) - seen) > timedelta(hours=3):
+                # Not in recent search results either: most likely sold, don't alert on old data.
+                raise HttpError(404, "not found and not seen in recent searches", listing["url"])
         listing["price"] = to_number(dig(item, "price.amount")) or listing["price"]
         listing["location"] = dig(item, "location_text") or listing["location"]
         a, usage = assess_listing(cfg, search, listing, item, comps[row["search"]], today)
@@ -935,7 +941,45 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
             log(f"  checked listing {row['id']}: {status} ({why})")
             db.commit()
 
-    # 3) Once-a-day summary so you know it's alive
+    # 3) Are the good ones still for sale? Re-check matches every few hours so sold ads
+    #    drop off the page (and you're told on Telegram if one you were sent has gone).
+    every_h = float(g.get("recheck_matches_every_hours", 6))
+    limit = int(g.get("recheck_matches_per_run", 4))
+    cutoff = (now_local - timedelta(hours=every_h)).isoformat(timespec="seconds")
+    due = db.execute(
+        f"SELECT * FROM listings WHERE status IN ('alerted','assessed') AND search IN ({marks}) "
+        "AND json_extract(assessment, '$.matches_target') = 1 "
+        "AND COALESCE(verified_at, first_seen) < ? ORDER BY COALESCE(verified_at, first_seen) LIMIT ?",
+        (*searches, cutoff, limit)).fetchall()
+    for row in due:
+        try:
+            fetch_item(row["id"])
+            bump_usage(db, today, items=1)
+            db.execute("UPDATE listings SET verified_at=?, misses=0 WHERE id=? AND search=?",
+                       (now, row["id"], row["search"]))
+        except HttpError as e:
+            if e.status != 404:
+                continue
+            misses = (row["misses"] or 0) + 1
+            if misses >= 2:  # two misses in a row, hours apart: treat as sold
+                db.execute("UPDATE listings SET status='gone', reason='sold or removed', misses=?, "
+                           "verified_at=? WHERE id=? AND search=?", (misses, now, row["id"], row["search"]))
+                log(f"  listing {row['id']} no longer available")
+                if row["status"] == "alerted" and not dry_run:
+                    try:
+                        tg("sendMessage", {"chat_id": env("TELEGRAM_CHAT_ID"), "parse_mode": "HTML",
+                            "text": f"❌ No longer available: {esc(row['title'])}"
+                                    f"{' · $' + format(row['price'], ',') if row['price'] else ''}"})
+                    except Exception as te:
+                        log(f"  couldn't send sold notice: {te}")
+            else:
+                # Provider sometimes misreports; look again sooner than usual.
+                db.execute("UPDATE listings SET misses=?, verified_at=? WHERE id=? AND search=?",
+                           (misses, (now_local - timedelta(hours=max(0, every_h - 1))).isoformat(timespec="seconds"),
+                            row["id"], row["search"]))
+        db.commit()
+
+    # 4) Once-a-day summary so you know it's alive
     hour = g.get("summary_hour")
     if (hour is not None and not dry_run and now_local.hour >= int(hour)
             and meta_get(db, "last_summary") != today):
