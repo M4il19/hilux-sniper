@@ -583,6 +583,7 @@ def format_alert(listing: dict, a: dict, search: dict) -> tuple[str, str]:
     lines = [
         f"🚨 <b>{esc(search['name'])}</b> · Deal score <b>{a.get('deal_score')}/10</b>",
         f"<b>{esc(listing.get('title'))}</b>",
+        f"🔗 <a href=\"{esc(listing.get('url'))}\">Open the ad on Facebook</a>",
         f"💰 {price}{fair}",
         f"📍 {esc(facts)}" if facts else None,
         f"{head}: {esc(a.get('variant_evidence'))}",
@@ -592,8 +593,9 @@ def format_alert(listing: dict, a: dict, search: dict) -> tuple[str, str]:
     ]
     caption = "\n".join(l for l in lines if l)
     if len(caption) > 1000:  # Telegram caption limit is 1024
-        caption = caption[:990] + "…"
-    msg = f"✉️ Tap to copy, then paste to the seller:\n<code>{esc(a.get('seller_message'))}</code>"
+        caption = re.sub(r"&[a-z]*$", "", caption[:990]) + "…"
+    msg = (f"✉️ Tap to copy, then paste to the seller:\n<code>{esc(a.get('seller_message'))}</code>"
+           f"\n\n🔗 {esc(listing.get('url'))}")
     return caption, msg
 
 
