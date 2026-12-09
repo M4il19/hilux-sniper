@@ -728,6 +728,18 @@ def run_once(cfg: dict, db, dry_run: bool = False) -> dict:
                  a.get("odometer_km"), a.get("deal_score"), listing["price"],
                  now if alert else None, row["id"], row["search"]))
             log(f"  checked listing {row['id']}: {status} ({why})")
+        except HttpError as e:
+            if e.status == 404:  # sold or removed before we got to it
+                db.execute("UPDATE listings SET status='gone', reason='listing removed' "
+                           "WHERE id=? AND search=?", (row["id"], row["search"]))
+                db.commit()
+                continue
+            attempts = row["attempts"] + 1
+            db.execute("UPDATE listings SET attempts=?, status=?, reason=? WHERE id=? AND search=?",
+                       (attempts, "pending" if attempts < MAX_ATTEMPTS else "error",
+                        str(e)[:300], row["id"], row["search"]))
+            log(f"  error on listing {row['id']} (attempt {attempts}): {e}")
+            stats["errors"] += 1
         except Exception as e:
             attempts = row["attempts"] + 1
             db.execute("UPDATE listings SET attempts=?, status=?, reason=? WHERE id=? AND search=?",
