@@ -31,10 +31,10 @@ price_per_scrape_credit = 0.0019
 
 
 # =========================================================================
-#  Search 1: N70 Hilux, 3.0 1KD turbo-diesel, around Perth
+#  Search 1: N70 Hilux single cab 4x4, 3.0 1KD turbo-diesel, around Perth
 # =========================================================================
 [[searches]]
-name = "N70 Hilux 3.0 TD"
+name = "N70 Hilux single cab 4x4"
 
 # --- What to search Facebook Marketplace for ---
 query = "hilux"
@@ -54,6 +54,8 @@ title_exclude = [
   "wrecking", "wrecked", "parts only", "for parts", "wanted", "wtb",
   "canopy only", "tray only", "tub only", "rims only", "wheels only",
   "engine only", "gearbox only", "die cast", "diecast", "n80",
+  "dual cab", "dualcab", "double cab", "d/cab", "extra cab", "xtra cab", "x-tra cab",
+  "4x2", "2wd", "hi-rider", "hi rider",
 ]
 year_min = 2006
 year_max = 2015
@@ -61,25 +63,26 @@ recheck_on_price_drop_pct = 8   # re-check a listing if its price drops by 8%+
 
 # --- What the AI is looking for ---
 brief = """
-The buyer wants a 7th-generation (N70) Toyota Hilux, built 2006-2015, with the
-1KD-FTV 3.0 litre turbo-diesel engine (badged D-4D / 3.0 TD).
+The buyer wants a 7th-generation (N70) Toyota Hilux SINGLE CAB 4x4, built 2006-2015,
+with the 1KD-FTV 3.0 litre turbo-diesel engine (badged D-4D / 3.0 TD).
 
 Must match:
+- SINGLE CAB only: two doors and one row of seats, usually a cab-chassis with a tray
+  (sometimes a well-side tub). REJECT dual/double cab (four full-size doors, two rows of
+  seats) and extra cab / Xtra Cab (small rear-hinged doors behind the front doors, a
+  longer cab with a small space behind the seats). Cab style is easy to see in a side or
+  rear-three-quarter photo: count the doors and look at the cab length.
+- 4x4 only (KUN26R). A clearly 2WD vehicle does not match (set matches_target false).
 - N70 generation only. NOT the 2015-on N80 model (very different, angular styling).
 - 3.0 turbo-diesel 1KD only. NOT the 2.5 diesel (2KD), 2.7 petrol (2TR) or 4.0 V6 petrol (1GR).
-  Good engine evidence: "3.0", "3L", "1KD", "D-4D 3.0", or chassis codes KUN16R / KUN26R.
-  KUN15/KUN25 = 2.5 diesel (reject). TGN = 2.7 petrol (reject). GGN = 4.0 V6 (reject).
+  Good engine evidence: "3.0", "3L", "1KD", "D-4D 3.0", or chassis code KUN26R.
+  KUN25 = 2.5 diesel (reject). TGN = 2.7 petrol (reject). GGN = 4.0 V6 (reject).
+  If the API lists the fuel type as gasoline/petrol, reject.
   If the engine isn't stated, use the photos (bonnet scoop + diesel badging suggest a
   turbo-diesel but don't separate the 2.5 from the 3.0). Unstated engine on an
   otherwise-matching ad is OK: set matches_target true and mention it in red_flags.
-- Any cab style, any trim (Workmate, SR, SR5), any transmission.
+- Any trim (Workmate, SR, SR5), any transmission, tray or tub.
 - Reject "wanted" ads, wrecks, parts-only, written-off/repairable write-off vehicles.
-
-Preference:
-- 2WD (KUN16R, sold as the "Hi-Rider" in SR/SR5 trim) is preferred.
-- 4WD (KUN26R) is fine too, but ONLY at a genuinely good price.
-- The buyer believes the 2WD 3.0 diesel was manual-only in Australia, so an
-  automatic is weak supporting evidence of 4WD (never decide on this alone).
 """
 
 variants = ["2WD", "4WD"]
@@ -123,16 +126,12 @@ Use the "similar listings seen recently" list as the strongest local price guide
 
 # --- When to alert you ---
 # deal_score is the AI's 1-10 rating: 5 = fair market price, 8+ = clearly cheap.
-[searches.rules.2WD]
-max_price = 12000
-min_deal_score = 5
-
+# No 2WD rule = 2WDs are never alerted.
 [searches.rules.4WD]
 max_price = 20000
-min_deal_score = 7
+min_deal_score = 5
 
 # Can't tell from the ad -> you still get it, with a question for the seller.
-# Capped at the 4WD max, since an unclear one could turn out to be either.
 [searches.rules.unknown]
 max_price = 20000
-min_deal_score = 6
+min_deal_score = 5
