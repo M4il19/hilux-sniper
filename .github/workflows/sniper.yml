@@ -2,7 +2,7 @@ name: marketplace-sniper
 
 on:
   schedule:
-    - cron: "7,17,27,37,47,57 * * * *"   # about every 10 minutes
+    - cron: "7,27,47 22-23,0-14 * * *"   # every 20 min, 6am-11pm Perth time
   workflow_dispatch:
     inputs:
       backfill_pages:
