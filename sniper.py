@@ -466,7 +466,83 @@ def comparables_text(db, search_name: str, exclude_id: str) -> str:
     return "\n".join(lines)
 
 
-def assess_listing(cfg: dict, search: dict, listing: dict, item: dict, db,
+def ask_claude(model: str, system: str, content: list, tool: dict, max_tokens: int = 1500):
+    """Call Claude with one tool; return (tool_input or None, usage, text)."""
+    body = {
+        "model": model,
+        "max_tokens": max_tokens,
+        "system": system,
+        "tools": [tool],
+        "tool_choice": {"type": "auto"},
+        "messages": [{"role": "user", "content": content}],
+    }
+    resp = http_request("POST", ANTHROPIC_URL, json_body=body, timeout=120, headers={
+        "x-api-key": env("ANTHROPIC_API_KEY"),
+        "anthropic-version": "2023-06-01",
+    })
+    usage = resp.get("usage", {})
+    texts = []
+    for block in resp.get("content", []):
+        if block.get("type") == "tool_use" and block.get("name") == tool["name"]:
+            return block["input"], usage, ""
+        if block.get("type") == "text":
+            texts.append(block.get("text", ""))
+    joined = "\n".join(texts)
+    m = re.search(r"\{.*\}", joined, re.S)  # fallback: JSON written as text
+    if m:
+        try:
+            return json.loads(m.group(0)), usage, joined
+        except json.JSONDecodeError:
+            pass
+    return None, usage, joined
+
+
+SCREEN_TOOL = {
+    "name": "screen_listing",
+    "description": "Quick first-pass verdict on whether this ad could be what the buyer wants.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "plausible": {"type": "boolean",
+                          "description": "false ONLY if the title/photo clearly show it is not what "
+                                         "the buyer wants. When in doubt, true."},
+            "reason": {"type": "string", "description": "One short sentence."},
+        },
+        "required": ["plausible", "reason"],
+    },
+}
+
+
+def screen_listing(cfg: dict, search: dict, listing: dict) -> tuple[bool, str, dict]:
+    """Cheap check on the title + first photo, so obvious misses don't cost a full check."""
+    g = cfg["general"]
+    photos = download_photos([listing["photo"]], 1) if listing.get("photo") else []
+    if not photos:
+        return True, "no photo to pre-check", {}
+    system = f"""You do a quick first-pass filter of Facebook Marketplace ads for one buyer in {g.get('region_name', 'their area')}.
+You see only the ad's title, asking price and first photo.
+
+=== BUYER'S BRIEF ===
+{search.get('brief', '').strip()}
+
+Answer plausible=false ONLY when what you can actually see or read clearly rules the ad out
+(for example: the photo clearly shows a dual cab when only single cabs are wanted, a clearly
+different model, a badge for a rejected engine, a wanted/parts/wrecking ad). If the photo
+doesn't show enough, or you are at all unsure, answer plausible=true. Call screen_listing once."""
+    mt, b64 = photos[0]
+    content = [
+        {"type": "text", "text": f"Title: {listing.get('title')}\nAsking price: "
+                                 f"{('$' + format(listing['price'], ',')) if listing.get('price') is not None else 'not stated'}"},
+        {"type": "image", "source": {"type": "base64", "media_type": mt, "data": b64}},
+    ]
+    out, usage, _ = ask_claude(g.get("screen_model", "claude-haiku-5-5"), system, content,
+                               SCREEN_TOOL, max_tokens=300)
+    if not out or "plausible" not in out:
+        return True, "pre-check inconclusive", usage
+    return bool(out["plausible"]), str(out.get("reason", "")), usage
+
+
+def assess_listing(cfg: dict, search: dict, listing: dict, item: dict, comparables: str,
                    today: str) -> tuple[dict, dict]:
     g = cfg["general"]
     variants = search.get("variants", [])
@@ -491,7 +567,7 @@ with no other reply.
 {search.get('deal_context', '').strip()}
 
 Asking prices of similar listings this tool has seen recently (asking, not sold, prices):
-{comparables_text(db, search['name'], listing['id'])}
+{comparables}
 """
 
     details = f"""LISTING
@@ -513,39 +589,12 @@ Other listing fields from the API:
         content.append({"type": "text", "text": f"Photo {i}:"})
         content.append({"type": "image", "source": {"type": "base64", "media_type": mt, "data": b64}})
 
-    body = {
-        "model": g.get("model", "claude-sonnet-5-5"),
-        "max_tokens": 1500,
-        "system": system,
-        "tools": [build_tool(variants)],
-        "tool_choice": {"type": "auto"},
-        "messages": [{"role": "user", "content": content}],
-    }
-    resp = http_request("POST", ANTHROPIC_URL, json_body=body, timeout=120, headers={
-        "x-api-key": env("ANTHROPIC_API_KEY"),
-        "anthropic-version": "2023-06-01",
-    })
-    usage = resp.get("usage", {})
-    texts = []
-    for block in resp.get("content", []):
-        if block.get("type") == "tool_use" and block.get("name") == "report_listing":
-            result = block["input"]
-            result["_photos_checked"] = len(photos)
-            return result, usage
-        if block.get("type") == "text":
-            texts.append(block.get("text", ""))
-    # Fallback: the model answered in text; pull out a JSON object if there is one.
-    joined = "\n".join(texts)
-    m = re.search(r"\{.*\}", joined, re.S)
-    if m:
-        try:
-            result = json.loads(m.group(0))
-            if "matches_target" in result:
-                result["_photos_checked"] = len(photos)
-                return result, usage
-        except json.JSONDecodeError:
-            pass
-    raise RuntimeError("AI response did not include an assessment: " + joined[:200])
+    result, usage, text = ask_claude(g.get("model", "claude-sonnet-5-5"), system, content,
+                                     build_tool(variants))
+    if not result or "matches_target" not in result:
+        raise RuntimeError("AI response did not include an assessment: " + text[:200])
+    result["_photos_checked"] = len(photos)
+    return result, usage
 
 
 def decide(assessment: dict, listing: dict, search: dict) -> tuple[bool, str]:
@@ -734,39 +783,114 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
         per_day += max_checks - per_run
         per_run = max_checks
     searches = {s["name"]: s for s in cfg["searches"]}
-    pending = db.execute(
-        "SELECT * FROM listings WHERE status='pending' ORDER BY first_seen DESC LIMIT ?",
-        (per_run,)).fetchall()
+    marks = ",".join("?" * len(searches))
+    rows = db.execute(
+        f"SELECT * FROM listings WHERE status='pending' AND search IN ({marks}) "
+        "ORDER BY first_seen DESC, rowid DESC", tuple(searches)).fetchall()
+    # Take turns between searches so one busy search can't starve the other.
+    by_search: dict[str, list] = {}
+    for r in rows:
+        by_search.setdefault(r["search"], []).append(r)
+    queue = []
+    while any(by_search.values()):
+        for k in list(by_search):
+            if by_search[k]:
+                queue.append(by_search[k].pop(0))
+    allowed = max(0, min(per_run, per_day - get_usage(db, today)["ai_checks"]))
+    if len(queue) > allowed:
+        log(f"{len(queue) - allowed} listings left for later runs (limits).")
+    queue = queue[:allowed]
+    comps = {name: comparables_text(db, name, "") for name in searches}
 
-    for row in pending:
-        if get_usage(db, today)["ai_checks"] >= per_day:
-            log("Daily AI check limit reached; the rest will wait until tomorrow.")
-            break
-        search = searches.get(row["search"])
-        if not search:
-            continue
-        listing = {k: row[k] for k in ("id", "title", "price", "url", "location")}
-        listing["photo"] = None
-        try:
-            item = fetch_item(listing["id"])
-            bump_usage(db, today, items=1)
-            listing["price"] = to_number(dig(item, "price.amount")) or listing["price"]
-            listing["location"] = dig(item, "location_text") or listing["location"]
-            a, usage = assess_listing(cfg, search, listing, item, db, today)
-            bump_usage(db, today, ai_checks=1, input_tokens=usage.get("input_tokens", 0),
+    def work(row: dict) -> dict:
+        search = searches[row["search"]]
+        listing = {k: row[k] for k in ("id", "title", "price", "url", "location", "photo")}
+        res = {"screen_usage": {}}
+        if search.get("quick_screen", True):
+            ok, why, u = screen_listing(cfg, search, listing)
+            res["screen_usage"] = u
+            if not ok:
+                res.update(kind="screened", reason=why)
+                return res
+        item = fetch_item(listing["id"])
+        listing["price"] = to_number(dig(item, "price.amount")) or listing["price"]
+        listing["location"] = dig(item, "location_text") or listing["location"]
+        a, usage = assess_listing(cfg, search, listing, item, comps[row["search"]], today)
+        res.update(kind="assessed", a=a, usage=usage, item=item, listing=listing)
+        return res
+
+    def fail(row, attempts_add: int, status_if_max: str, reason: str):
+        attempts = row["attempts"] + attempts_add
+        status = status_if_max if attempts >= MAX_ATTEMPTS else "pending"
+        db.execute("UPDATE listings SET attempts=?, status=?, reason=? WHERE id=? AND search=?",
+                   (attempts, status, reason[:300], row["id"], row["search"]))
+
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    with ThreadPoolExecutor(max_workers=max(1, int(g.get("parallel_checks", 4)))) as pool:
+        futures = {pool.submit(work, dict(r)): r for r in queue}
+        for fut in as_completed(futures):
+            row = futures[fut]
+            try:
+                res = fut.result()
+            except HttpError as e:
+                if e.status == 404:
+                    # The data provider sometimes says "not available" for ads that are still
+                    # up, so only call it sold after several misses in a row.
+                    fail(row, 1, "gone", "details not available yet, retrying")
+                    if row["attempts"] + 1 >= MAX_ATTEMPTS:
+                        db.execute("UPDATE listings SET reason='listing removed' WHERE id=? AND search=?",
+                                   (row["id"], row["search"]))
+                elif e.status in (401, 402, 403, 429):  # out of credits / bad key: no retry burnt
+                    log(f"  service unavailable ({e.status}); will retry next run")
+                    stats["errors"] += 1
+                else:
+                    fail(row, 1, "error", str(e))
+                    log(f"  error on listing {row['id']}: {e}")
+                    stats["errors"] += 1
+                db.commit()
+                continue
+            except Exception as e:
+                fail(row, 1, "error", str(e))
+                log(f"  error on listing {row['id']}: {e}")
+                stats["errors"] += 1
+                db.commit()
+                continue
+
+            su = res.get("screen_usage") or {}
+            if su:
+                bump_usage(db, today, input_tokens=su.get("input_tokens", 0),
+                           output_tokens=su.get("output_tokens", 0))
+            if res["kind"] == "screened":
+                a = {"matches_target": False, "mismatch_reason": "Quick check: " + res["reason"],
+                     "screened": True}
+                db.execute("UPDATE listings SET status='assessed', reason=?, assessment=? "
+                           "WHERE id=? AND search=?",
+                           ("quick check: " + res["reason"], json.dumps(a), row["id"], row["search"]))
+                stats["screened"] = stats.get("screened", 0) + 1
+                log(f"  quick-checked listing {row['id']}: not a match ({res['reason']})")
+                db.commit()
+                continue
+
+            a, usage, item, listing = res["a"], res["usage"], res["item"], res["listing"]
+            search = searches[row["search"]]
+            bump_usage(db, today, items=1, ai_checks=1,
+                       input_tokens=usage.get("input_tokens", 0),
                        output_tokens=usage.get("output_tokens", 0))
             stats["assessed"] += 1
             alert, why = decide(a, listing, search)
             status = "assessed"
             if alert:
-                photos = download_photos(item_photo_urls(item), 1)
-                if dry_run:
-                    log("  [dry run] would alert:\n" + "\n".join(format_alert(listing, a, search)))
-                else:
-                    send_alert(listing, a, search, photos[0] if photos else None)
-                    bump_usage(db, today, alerts=1)
-                status = "alerted"
-                stats["alerts"] += 1
+                try:
+                    photos = download_photos(item_photo_urls(item), 1)
+                    if dry_run:
+                        log("  [dry run] would alert:\n" + "\n".join(format_alert(listing, a, search)))
+                    else:
+                        send_alert(listing, a, search, photos[0] if photos else None)
+                        bump_usage(db, today, alerts=1)
+                    status = "alerted"
+                    stats["alerts"] += 1
+                except Exception as e:
+                    log(f"  alert failed for {row['id']}: {e}")
             item_photos = item_photo_urls(item)
             db.execute(
                 """UPDATE listings SET status=?, reason=?, assessment=?, variant=?, year=?,
@@ -775,39 +899,10 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
                        location=? WHERE id=? AND search=?""",
                 (status, why, json.dumps(a), a.get("variant"), a.get("year"),
                  a.get("odometer_km"), a.get("deal_score"), listing["price"],
-                 now if alert else None, item_photos[0] if item_photos else None,
+                 now if status == "alerted" else None, item_photos[0] if item_photos else None,
                  dig(item, "creation_time"), listing["location"], row["id"], row["search"]))
             log(f"  checked listing {row['id']}: {status} ({why})")
-        except HttpError as e:
-            if e.status == 404:
-                # The data provider sometimes says "not available" for ads that are still up,
-                # so only call it sold after several misses in a row.
-                attempts = row["attempts"] + 1
-                gone = attempts >= MAX_ATTEMPTS
-                db.execute("UPDATE listings SET attempts=?, status=?, reason=? WHERE id=? AND search=?",
-                           (attempts, "gone" if gone else "pending",
-                            "listing removed" if gone else "details not available yet, retrying",
-                            row["id"], row["search"]))
-                db.commit()
-                continue
-            if e.status in (401, 402, 403, 429):  # out of credits / bad key: stop, don't burn retries
-                log(f"  listing source unavailable ({e.status}); will retry next run: {e}")
-                stats["errors"] += 1
-                break
-            attempts = row["attempts"] + 1
-            db.execute("UPDATE listings SET attempts=?, status=?, reason=? WHERE id=? AND search=?",
-                       (attempts, "pending" if attempts < MAX_ATTEMPTS else "error",
-                        str(e)[:300], row["id"], row["search"]))
-            log(f"  error on listing {row['id']} (attempt {attempts}): {e}")
-            stats["errors"] += 1
-        except Exception as e:
-            attempts = row["attempts"] + 1
-            db.execute("UPDATE listings SET attempts=?, status=?, reason=? WHERE id=? AND search=?",
-                       (attempts, "pending" if attempts < MAX_ATTEMPTS else "error",
-                        str(e)[:300], row["id"], row["search"]))
-            log(f"  error on listing {row['id']} (attempt {attempts}): {e}")
-            stats["errors"] += 1
-        db.commit()
+            db.commit()
 
     # 3) Once-a-day summary so you know it's alive
     hour = g.get("summary_hour")
@@ -958,7 +1053,7 @@ def cmd_assess(cfg, db, url: str, send: bool) -> None:
                "price": to_number(dig(item, "price.amount")), "url": url,
                "location": dig(item, "location_text", default=""), "photo": None}
     today = local_now(cfg).strftime("%Y-%m-%d")
-    a, usage = assess_listing(cfg, search, listing, item, db, today)
+    a, usage = assess_listing(cfg, search, listing, item, comparables_text(db, search['name'], ''), today)
     alert, why = decide(a, listing, search)
     print(json.dumps(a, indent=2))
     print(f"\nDecision: {'ALERT' if alert else 'no alert'} ({why})")
