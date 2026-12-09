@@ -696,6 +696,13 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
             if row:
                 db.execute("UPDATE listings SET last_seen=?, photo=COALESCE(photo, ?) "
                            "WHERE id=? AND search=?", (now, l.get("photo"), l["id"], name))
+                # Still showing in search results, so it isn't sold: check it again.
+                if row["status"] in ("gone", "error"):
+                    db.execute("UPDATE listings SET status='pending', attempts=0, "
+                               "reason='still listed, re-checking' WHERE id=? AND search=?",
+                               (l["id"], name))
+                    stats["queued"] += 1
+                    continue
                 # Re-check a listing if its price has dropped enough.
                 old, new = row["price"], l["price"]
                 drop = float(search.get("recheck_on_price_drop_pct", 0))
@@ -769,9 +776,15 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
                  dig(item, "creation_time"), listing["location"], row["id"], row["search"]))
             log(f"  checked listing {row['id']}: {status} ({why})")
         except HttpError as e:
-            if e.status == 404:  # sold or removed before we got to it
-                db.execute("UPDATE listings SET status='gone', reason='listing removed' "
-                           "WHERE id=? AND search=?", (row["id"], row["search"]))
+            if e.status == 404:
+                # The data provider sometimes says "not available" for ads that are still up,
+                # so only call it sold after several misses in a row.
+                attempts = row["attempts"] + 1
+                gone = attempts >= MAX_ATTEMPTS
+                db.execute("UPDATE listings SET attempts=?, status=?, reason=? WHERE id=? AND search=?",
+                           (attempts, "gone" if gone else "pending",
+                            "listing removed" if gone else "details not available yet, retrying",
+                            row["id"], row["search"]))
                 db.commit()
                 continue
             if e.status in (401, 402, 403, 429):  # out of credits / bad key: stop, don't burn retries
