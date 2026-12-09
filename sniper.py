@@ -453,7 +453,8 @@ def assess_listing(cfg: dict, search: dict, listing: dict, item: dict, db,
 You are shown a Facebook Marketplace listing: its text and its photos (numbered in order).
 Judge it strictly against the buyer's brief. Be evidence-based: say what you actually see or read.
 Never decide the variant from one weak cue; if the photos and text don't show it clearly, answer "unknown".
-Today's date is {today}. Always answer by calling the report_listing tool.
+Today's date is {today}. You MUST answer by calling the report_listing tool exactly once,
+with no other reply.
 
 === BUYER'S BRIEF ===
 {search.get('brief', '').strip()}
@@ -492,7 +493,7 @@ Other listing fields from the API:
         "max_tokens": 1500,
         "system": system,
         "tools": [build_tool(variants)],
-        "tool_choice": {"type": "tool", "name": "report_listing"},
+        "tool_choice": {"type": "auto"},
         "messages": [{"role": "user", "content": content}],
     }
     resp = http_request("POST", ANTHROPIC_URL, json_body=body, timeout=120, headers={
@@ -500,12 +501,26 @@ Other listing fields from the API:
         "anthropic-version": "2023-06-01",
     })
     usage = resp.get("usage", {})
+    texts = []
     for block in resp.get("content", []):
         if block.get("type") == "tool_use" and block.get("name") == "report_listing":
             result = block["input"]
             result["_photos_checked"] = len(photos)
             return result, usage
-    raise RuntimeError("AI response did not include an assessment")
+        if block.get("type") == "text":
+            texts.append(block.get("text", ""))
+    # Fallback: the model answered in text; pull out a JSON object if there is one.
+    joined = "\n".join(texts)
+    m = re.search(r"\{.*\}", joined, re.S)
+    if m:
+        try:
+            result = json.loads(m.group(0))
+            if "matches_target" in result:
+                result["_photos_checked"] = len(photos)
+                return result, usage
+        except json.JSONDecodeError:
+            pass
+    raise RuntimeError("AI response did not include an assessment: " + joined[:200])
 
 
 def decide(assessment: dict, listing: dict, search: dict) -> tuple[bool, str]:
