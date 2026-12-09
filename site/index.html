@@ -51,6 +51,9 @@
   .ph .none { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 12px; text-align: center; padding: 8px; }
   .badge { position: absolute; top: 8px; left: 8px; border-radius: 6px; padding: 3px 7px; font-size: 12px; font-weight: 600; }
   .b-alert { background: var(--good); color: #fff; }
+  .v-great { background: var(--good); color: #fff; }
+  .v-fair { background: #1b6ef3; color: #fff; }
+  .v-over { background: #b45309; color: #fff; }
   .b-gone { background: #555; color: #fff; }
   .score { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,.72); color: #fff;
     border-radius: 6px; padding: 3px 7px; font-size: 12px; font-weight: 700; }
@@ -126,8 +129,8 @@
 
 <script>
 const TABS = [
-  { key: "deals",    label: "Deals",        test: l => l.category === "alert" },
-  { key: "matches",  label: "All matches",  test: l => l.category === "alert" || l.category === "match" },
+  { key: "matches",  label: "Matches",      test: l => l.category === "alert" || l.category === "match" },
+  { key: "good",     label: "Good deals only", test: l => (l.category === "alert" || l.category === "match") && ((l.ai && l.ai.deal_score) || 0) >= 7 },
   { key: "checking", label: "Not checked yet", test: l => l.category === "unchecked" },
   { key: "rejected", label: "Not a match", test: l => l.category === "rejected" || (l.category === "filtered" && l.reason !== "title missing required word") },
   { key: "gone",     label: "Sold / removed", test: l => l.category === "gone" },
@@ -161,6 +164,13 @@ function variantChip(l) {
   return el("span", "chip c-bad", label(a.variant));
 }
 
+function verdict(l) {
+  const sc = l.ai && l.ai.deal_score;
+  if (!sc || !(l.category === "alert" || l.category === "match")) return null;
+  if (sc >= 7) return ["Great deal", "v-great"];
+  if (sc >= 5) return ["Fair price", "v-fair"];
+  return ["Overpriced", "v-over"];
+}
 function scoreClass(s) { return s >= 8 ? "c-good" : s >= 6 ? "" : "c-warn"; }
 
 function card(l) {
@@ -176,7 +186,8 @@ function card(l) {
     img.onerror = () => { img.remove(); ph.appendChild(el("div", "none", "Photo expired — open the ad")); };
     ph.appendChild(img);
   } else ph.appendChild(el("div", "none", "No photo"));
-  if (l.category === "alert") ph.appendChild(el("span", "badge b-alert", "Sent to you"));
+  const v = verdict(l);
+  if (v) ph.appendChild(el("span", "badge " + v[1], v[0]));
   if (l.category === "gone") ph.appendChild(el("span", "badge b-gone", "Sold / removed"));
   if (a.deal_score) ph.appendChild(el("span", "score", a.deal_score + "/10"));
   b.appendChild(ph);
@@ -192,6 +203,7 @@ function card(l) {
 
   const chips = el("div", "chips");
   const vc = variantChip(l); if (vc) chips.appendChild(vc);
+  if (l.category === "alert") chips.appendChild(el("span", "chip", "📨 sent to Telegram"));
   if (a.red_flags && a.red_flags.length) chips.appendChild(el("span", "chip", "⚠ " + a.red_flags.length + " to check"));
   if (a.scam_risk && a.scam_risk !== "low") chips.appendChild(el("span", "chip c-bad", "scam risk: " + a.scam_risk));
   if (chips.childNodes.length) body.appendChild(chips);
@@ -200,8 +212,8 @@ function card(l) {
     body.appendChild(el("div", "why", a.mismatch_reason || l.reason || ""));
   } else if (l.category === "unchecked") {
     body.appendChild(el("div", "why", "Waiting for the AI to check it."));
-  } else if (l.category === "match" && l.reason) {
-    body.appendChild(el("div", "why", "Not alerted: " + l.reason));
+  } else if (a.deal_reasoning) {
+    body.appendChild(el("div", "why", a.deal_reasoning));
   }
   b.appendChild(body);
   return b;
@@ -221,7 +233,9 @@ function openDetail(l) {
 
   const chips = el("div", "chips");
   const vc = variantChip(l); if (vc) chips.appendChild(vc);
-  if (a.deal_score) chips.appendChild(el("span", "chip " + scoreClass(a.deal_score), "Deal score " + a.deal_score + "/10"));
+  const vd = verdict(l);
+  if (vd) chips.appendChild(el("span", "chip " + scoreClass(a.deal_score), vd[0] + " · " + a.deal_score + "/10"));
+  else if (a.deal_score) chips.appendChild(el("span", "chip " + scoreClass(a.deal_score), "Deal score " + a.deal_score + "/10"));
   if (a.estimated_fair_price) chips.appendChild(el("span", "chip", "AI fair price ~" + money(a.estimated_fair_price)));
   if (chips.childNodes.length) body.appendChild(chips);
 
@@ -246,7 +260,7 @@ function openDetail(l) {
     else body.appendChild(el("p", null, content));
   };
   if (l.category === "rejected" || l.category === "filtered") section("Why it's not a match", a.mismatch_reason || l.reason);
-  if (l.category === "match" && l.reason) section("Why you weren't alerted", l.reason);
+  if (l.category === "match" && l.reason) section("Why it wasn't sent to Telegram", l.reason);
   section((DATA.searches.find(x => x.name === l.search) || {}).rules?.["4WD"] ? "2WD or 4x4?" : "Which version?", a.variant_evidence);
   section("Is it a good deal?", a.deal_reasoning);
   section("Things to check", a.red_flags);
@@ -285,7 +299,7 @@ function render() {
   $("grid").replaceChildren(...rows.map(card));
   const empty = $("empty");
   empty.hidden = rows.length > 0;
-  empty.textContent = tab === "deals" ? "No deals yet. New ones show up here and on Telegram." : "Nothing here yet.";
+  empty.textContent = tab === "good" ? "No great deals right now. New ones show up here and on Telegram." : "Nothing here yet.";
 }
 
 async function load() {
