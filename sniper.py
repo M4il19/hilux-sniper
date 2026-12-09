@@ -774,6 +774,10 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
                            "WHERE id=? AND search=?", (row["id"], row["search"]))
                 db.commit()
                 continue
+            if e.status in (401, 402, 403, 429):  # out of credits / bad key: stop, don't burn retries
+                log(f"  listing source unavailable ({e.status}); will retry next run: {e}")
+                stats["errors"] += 1
+                break
             attempts = row["attempts"] + 1
             db.execute("UPDATE listings SET attempts=?, status=?, reason=? WHERE id=? AND search=?",
                        (attempts, "pending" if attempts < MAX_ATTEMPTS else "error",
