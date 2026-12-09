@@ -1,0 +1,44 @@
+name: marketplace-sniper
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"   # every 10 minutes (GitHub may run it a few minutes late)
+  workflow_dispatch: {}      # lets you press "Run workflow" manually
+
+concurrency:
+  group: sniper
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Remembers which listings it has already seen between runs.
+      - name: Restore memory
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: sniper-state-${{ github.run_id }}
+          restore-keys: sniper-state-
+
+      - name: Run sniper
+        env:
+          SCRAPECREATORS_API_KEY: ${{ secrets.SCRAPECREATORS_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python sniper.py
+
+      - name: Save memory
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: state
+          key: sniper-state-${{ github.run_id }}-${{ github.run_attempt }}
