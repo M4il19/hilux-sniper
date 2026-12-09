@@ -2,7 +2,7 @@ name: marketplace-sniper
 
 on:
   schedule:
-    - cron: "*/10 * * * *"   # every 10 minutes (GitHub may run it a few minutes late)
+    - cron: "7,17,27,37,47,57 * * * *"   # about every 10 minutes
   workflow_dispatch: {}      # lets you press "Run workflow" manually
 
 concurrency:
