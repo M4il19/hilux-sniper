@@ -1,0 +1,865 @@
+#!/usr/bin/env python3
+"""
+Marketplace Sniper
+==================
+Watches Facebook Marketplace searches (via the ScrapeCreators API), has Claude
+read each new listing *and its photos*, and sends the good ones to Telegram
+with a ready-to-send message for the seller.
+
+No third-party packages needed: Python 3.11+ standard library only.
+
+Usage:
+    python sniper.py                 # run one check (what the scheduler calls)
+    python sniper.py --loop 10       # keep running, checking every 10 minutes
+    python sniper.py --check         # test your API keys (uses 1 search credit)
+    python sniper.py --telegram-setup  # find your Telegram chat ID
+    python sniper.py --test-telegram   # send a test alert to your phone
+    python sniper.py --assess URL    # run the AI check on one listing URL
+    python sniper.py --dry-run       # do everything except send Telegram alerts
+
+Secrets come from environment variables (never put them in config.toml):
+    SCRAPECREATORS_API_KEY, ANTHROPIC_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import html
+import json
+import os
+import re
+import sqlite3
+import sys
+import time
+import tomllib
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+DEFAULT_CONFIG = HERE / "config.toml"
+DEFAULT_DB = HERE / "state" / "sniper.db"
+
+SCRAPECREATORS_BASE = "https://api.scrapecreators.com/v1/facebook/marketplace"
+ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
+TELEGRAM_BASE = "https://api.telegram.org/bot{token}/{method}"
+USER_AGENT = "marketplace-sniper/1.0"
+MAX_ATTEMPTS = 3
+
+
+# --------------------------------------------------------------------------- #
+# Small helpers
+# --------------------------------------------------------------------------- #
+def log(msg: str) -> None:
+    stamp = datetime.now(timezone.utc).strftime("%H:%M:%S")
+    print(f"[{stamp}] {msg}", flush=True)
+
+
+class HttpError(Exception):
+    def __init__(self, status: int, body: str, url: str):
+        super().__init__(f"HTTP {status} from {url.split('?')[0]}: {body[:300]}")
+        self.status = status
+        self.body = body
+
+
+def http_request(method: str, url: str, *, headers: dict | None = None,
+                 params: dict | None = None, json_body=None, data: bytes | None = None,
+                 timeout: int = 60, raw: bool = False, retries: int = 3):
+    """Tiny HTTP client with retries on 429/5xx. Returns parsed JSON (or bytes if raw)."""
+    if params:
+        clean = {k: v for k, v in params.items() if v is not None and v != ""}
+        url = f"{url}?{urllib.parse.urlencode(clean)}"
+    hdrs = {"User-Agent": USER_AGENT}
+    hdrs.update(headers or {})
+    if json_body is not None:
+        data = json.dumps(json_body).encode()
+        hdrs["Content-Type"] = "application/json"
+
+    last_err: Exception | None = None
+    for attempt in range(retries):
+        req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                body = resp.read()
+                if raw:
+                    return body, resp.headers.get("Content-Type", "")
+                return json.loads(body) if body else {}
+        except urllib.error.HTTPError as e:
+            body = e.read().decode(errors="replace")
+            last_err = HttpError(e.code, body, url)
+            if e.code in (429, 500, 502, 503, 504, 529) and attempt < retries - 1:
+                wait = int(e.headers.get("retry-after") or 0) or (2 ** attempt) * 3
+                time.sleep(min(wait, 30))
+                continue
+            raise last_err
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            last_err = e
+            if attempt < retries - 1:
+                time.sleep((2 ** attempt) * 3)
+                continue
+            raise
+    raise last_err  # pragma: no cover
+
+
+def to_number(value):
+    """Turn '$12,500', 12500, '12500.0' into an int (or None)."""
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return int(value)
+    digits = re.sub(r"[^\d.]", "", str(value))
+    try:
+        return int(float(digits)) if digits else None
+    except ValueError:
+        return None
+
+
+def dig(obj, *paths, default=None):
+    """Return the first non-empty value found at any of the dotted paths."""
+    for path in paths:
+        cur = obj
+        ok = True
+        for part in path.split("."):
+            if isinstance(cur, dict) and part in cur:
+                cur = cur[part]
+            else:
+                ok = False
+                break
+        if ok and cur not in (None, "", [], {}):
+            return cur
+    return default
+
+
+def env(name: str, required: bool = True) -> str:
+    val = os.environ.get(name, "").strip()
+    if required and not val:
+        sys.exit(f"Missing environment variable {name}. See SETUP.md.")
+    return val
+
+
+def load_config(path: Path) -> dict:
+    with open(path, "rb") as f:
+        cfg = tomllib.load(f)
+    cfg.setdefault("general", {})
+    if not cfg.get("searches"):
+        sys.exit("config.toml has no [[searches]] defined.")
+    return cfg
+
+
+def local_now(cfg: dict) -> datetime:
+    tzname = cfg["general"].get("timezone", "UTC")
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo(tzname))
+    except Exception:
+        return datetime.now(timezone.utc)
+
+
+# --------------------------------------------------------------------------- #
+# State (SQLite)
+# --------------------------------------------------------------------------- #
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS listings (
+    id TEXT NOT NULL,
+    search TEXT NOT NULL,
+    title TEXT,
+    price INTEGER,
+    url TEXT,
+    location TEXT,
+    first_seen TEXT,
+    last_seen TEXT,
+    status TEXT,          -- seed | filtered | pending | assessed | alerted | error
+    reason TEXT,
+    attempts INTEGER DEFAULT 0,
+    assessment TEXT,      -- JSON from the AI
+    variant TEXT,
+    year INTEGER,
+    odometer_km INTEGER,
+    deal_score INTEGER,
+    alerted_at TEXT,
+    PRIMARY KEY (id, search)
+);
+CREATE TABLE IF NOT EXISTS usage (
+    day TEXT PRIMARY KEY,
+    searches INTEGER DEFAULT 0,
+    items INTEGER DEFAULT 0,
+    ai_checks INTEGER DEFAULT 0,
+    input_tokens INTEGER DEFAULT 0,
+    output_tokens INTEGER DEFAULT 0,
+    alerts INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+"""
+
+
+def open_db(path: Path) -> sqlite3.Connection:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path)
+    db.row_factory = sqlite3.Row
+    db.executescript(SCHEMA)
+    return db
+
+
+def bump_usage(db, day: str, **counts) -> None:
+    db.execute("INSERT OR IGNORE INTO usage(day) VALUES (?)", (day,))
+    for col, n in counts.items():
+        db.execute(f"UPDATE usage SET {col} = {col} + ? WHERE day = ?", (n, day))
+    db.commit()
+
+
+def get_usage(db, day: str) -> dict:
+    row = db.execute("SELECT * FROM usage WHERE day = ?", (day,)).fetchone()
+    return dict(row) if row else {"searches": 0, "items": 0, "ai_checks": 0,
+                                  "input_tokens": 0, "output_tokens": 0, "alerts": 0}
+
+
+def meta_get(db, key, default=None):
+    row = db.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    return row["value"] if row else default
+
+
+def meta_set(db, key, value) -> None:
+    db.execute("INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)", (key, str(value)))
+    db.commit()
+
+
+# --------------------------------------------------------------------------- #
+# Listings source: ScrapeCreators
+# --------------------------------------------------------------------------- #
+def sc_get(endpoint: str, params: dict) -> dict:
+    key = env("SCRAPECREATORS_API_KEY")
+    return http_request("GET", f"{SCRAPECREATORS_BASE}/{endpoint}",
+                        headers={"x-api-key": key}, params=params, timeout=90)
+
+
+def search_listings(search: dict, pages: int) -> list[dict]:
+    params = {
+        "query": search.get("query"),
+        "lat": search["lat"],
+        "lng": search["lng"],
+        "radius_km": search.get("radius_km"),
+        "min_price": search.get("min_price"),
+        "max_price": search.get("max_price"),
+        "sort_by": search.get("sort_by", "creation_time_descend"),
+        "date_listed": search.get("date_listed"),
+        "category_id": search.get("category_id"),
+    }
+    out, cursor = [], None
+    for _ in range(max(1, pages)):
+        if cursor:
+            params["cursor"] = cursor
+        data = sc_get("search", params)
+        out.extend(data.get("listings") or [])
+        cursor = data.get("cursor")
+        if not data.get("has_next_page") or not cursor:
+            break
+    return out
+
+
+def normalize_search_listing(raw: dict) -> dict:
+    lid = str(dig(raw, "id", "listing_id", default=""))
+    return {
+        "id": lid,
+        "title": dig(raw, "title", "marketplace_listing_title", default="").strip(),
+        "price": to_number(dig(raw, "price.amount", "listing_price.amount",
+                               "price.formatted_amount", "price")),
+        "url": dig(raw, "url", default=f"https://www.facebook.com/marketplace/item/{lid}/"),
+        "location": dig(raw, "location.display_name", "location.city",
+                        "location_text", default=""),
+        "photo": dig(raw, "primary_photo.url", "primary_photo.image.uri",
+                     "primary_listing_photo.image.uri"),
+        "created": dig(raw, "creation_time"),
+    }
+
+
+def fetch_item(listing_id: str, url: str | None = None) -> dict:
+    params = {"id": listing_id} if listing_id else {"url": url}
+    data = sc_get("item", params)
+    # Some responses wrap the item; unwrap common shapes.
+    for k in ("listing", "item", "data"):
+        if isinstance(data.get(k), dict):
+            return data[k]
+    return data
+
+
+def item_description(item: dict) -> str:
+    d = dig(item, "description", "redacted_description", "listing_description",
+            "marketplace_listing_description", default="")
+    if isinstance(d, dict):
+        d = d.get("text") or json.dumps(d)
+    return str(d).strip()
+
+
+def item_photo_urls(item: dict) -> list[str]:
+    urls = []
+    for p in item.get("photos") or item.get("images") or []:
+        if isinstance(p, str):
+            urls.append(p)
+        elif isinstance(p, dict):
+            u = dig(p, "url", "image.uri", "uri")
+            if u:
+                urls.append(u)
+    return urls
+
+
+def item_extra_details(item: dict) -> str:
+    """Everything else the API returned (vehicle fields etc.), compact, for the AI."""
+    skip = {"photos", "images", "description", "redacted_description", "seller",
+            "success", "credits_remaining", "credits_charged"}
+    extra = {k: v for k, v in item.items() if k not in skip and v not in (None, "", [], {})}
+    text = json.dumps(extra, ensure_ascii=False, default=str)
+    return text[:3000]
+
+
+# --------------------------------------------------------------------------- #
+# Cheap rule-based pre-filter (no AI, no credits)
+# --------------------------------------------------------------------------- #
+YEAR_RE = re.compile(r"\b(19[89]\d|20[0-3]\d)\b")
+
+
+def prefilter(listing: dict, search: dict) -> tuple[bool, str]:
+    title = (listing.get("title") or "").lower()
+    must = [w.lower() for w in search.get("title_must_include_any", [])]
+    if must and not any(w in title for w in must):
+        return False, "title missing required word"
+    for bad in search.get("title_exclude", []):
+        if bad.lower() in title:
+            return False, f"title contains '{bad}'"
+    price = listing.get("price")
+    if price is not None:
+        if search.get("min_price") and price < search["min_price"]:
+            return False, "price below minimum (likely parts/swap/placeholder)"
+        if search.get("max_price") and price > search["max_price"]:
+            return False, "price above maximum"
+    m = YEAR_RE.search(title)
+    if m:
+        year = int(m.group(1))
+        if search.get("year_min") and year < search["year_min"]:
+            return False, f"year {year} too old"
+        if search.get("year_max") and year > search["year_max"]:
+            return False, f"year {year} too new"
+    return True, "passed"
+
+
+# --------------------------------------------------------------------------- #
+# AI assessment (Claude reads the ad + looks at the photos)
+# --------------------------------------------------------------------------- #
+def sniff_media_type(data: bytes, header: str) -> str | None:
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:4] == b"GIF8":
+        return "image/gif"
+    h = (header or "").split(";")[0].strip().lower()
+    return h if h in ("image/jpeg", "image/png", "image/webp", "image/gif") else None
+
+
+def download_photos(urls: list[str], limit: int) -> list[tuple[str, str]]:
+    """Returns [(media_type, base64_data)] for up to `limit` photos."""
+    out = []
+    for u in urls[:limit]:
+        try:
+            body, ctype = http_request("GET", u, raw=True, timeout=30, retries=2)
+        except Exception as e:  # one bad photo shouldn't sink the listing
+            log(f"  photo download failed: {e}")
+            continue
+        mt = sniff_media_type(body, ctype)
+        if not mt or len(body) > 4_500_000:
+            continue
+        out.append((mt, base64.b64encode(body).decode()))
+    return out
+
+
+def build_tool(variants: list[str]) -> dict:
+    return {
+        "name": "report_listing",
+        "description": "Report your assessment of this marketplace listing.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "matches_target": {
+                    "type": "boolean",
+                    "description": "True only if this is the item the buyer's brief describes "
+                                   "(right model/generation/engine etc.). False for wanted ads, "
+                                   "parts, wrong model, or wrong engine.",
+                },
+                "mismatch_reason": {"type": "string",
+                                    "description": "If matches_target is false or uncertain, why."},
+                "variant": {"type": "string", "enum": variants + ["unknown"],
+                            "description": "Which variant this is. Use 'unknown' unless the "
+                                           "evidence is clear."},
+                "variant_confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+                "variant_evidence": {"type": "string",
+                                     "description": "What you saw/read that decides the variant, "
+                                                    "citing photo numbers, e.g. 'Photo 4: no "
+                                                    "transfer lever beside gear stick'."},
+                "year": {"type": ["integer", "null"]},
+                "odometer_km": {"type": ["integer", "null"]},
+                "transmission": {"type": "string", "enum": ["manual", "automatic", "unknown"]},
+                "condition_notes": {"type": "string",
+                                    "description": "Short notes on visible condition, mods, damage."},
+                "estimated_fair_price": {"type": ["integer", "null"],
+                                         "description": "Your estimate of a fair private-sale "
+                                                        "price in local currency."},
+                "deal_score": {"type": "integer", "minimum": 1, "maximum": 10,
+                               "description": "10 = exceptional bargain, 5 = fair market price, "
+                                              "1 = badly overpriced."},
+                "deal_reasoning": {"type": "string", "description": "One or two sentences."},
+                "scam_risk": {"type": "string", "enum": ["low", "medium", "high"]},
+                "red_flags": {"type": "array", "items": {"type": "string"}},
+                "seller_message": {"type": "string",
+                                   "description": "A short, friendly, natural opening message to "
+                                                  "the seller in Australian English. If the "
+                                                  "variant is unknown, ask about it. Don't "
+                                                  "lowball in the first message. Under 300 chars."},
+            },
+            "required": ["matches_target", "variant", "variant_confidence", "variant_evidence",
+                         "transmission", "deal_score", "deal_reasoning", "scam_risk",
+                         "red_flags", "seller_message"],
+        },
+    }
+
+
+def comparables_text(db, search_name: str, exclude_id: str) -> str:
+    rows = db.execute(
+        """SELECT year, variant, odometer_km, price, title FROM listings
+           WHERE search = ? AND id != ? AND assessment IS NOT NULL
+             AND json_extract(assessment, '$.matches_target') = 1 AND price IS NOT NULL
+           ORDER BY last_seen DESC LIMIT 40""", (search_name, exclude_id)).fetchall()
+    if not rows:
+        return "(none recorded yet)"
+    lines = []
+    for r in rows:
+        km = f"{r['odometer_km']:,} km" if r["odometer_km"] else "km ?"
+        lines.append(f"- {r['year'] or '?'} | {r['variant'] or '?'} | {km} | ${r['price']:,}")
+    return "\n".join(lines)
+
+
+def assess_listing(cfg: dict, search: dict, listing: dict, item: dict, db,
+                   today: str) -> tuple[dict, dict]:
+    g = cfg["general"]
+    variants = search.get("variants", [])
+    photos = download_photos(item_photo_urls(item) or
+                             ([listing["photo"]] if listing.get("photo") else []),
+                             int(g.get("max_photos", 10)))
+
+    system = f"""You are an expert used-goods and used-vehicle buyer's agent working for one buyer in {g.get('region_name', 'their area')}.
+You are shown a Facebook Marketplace listing: its text and its photos (numbered in order).
+Judge it strictly against the buyer's brief. Be evidence-based: say what you actually see or read.
+Never decide the variant from one weak cue; if the photos and text don't show it clearly, answer "unknown".
+Today's date is {today}. Always answer by calling the report_listing tool.
+
+=== BUYER'S BRIEF ===
+{search.get('brief', '').strip()}
+
+=== HOW TO TELL THE VARIANTS APART ===
+{search.get('variant_guide', '(no variants)').strip()}
+
+=== PRICING CONTEXT ===
+{search.get('deal_context', '').strip()}
+
+Asking prices of similar listings this tool has seen recently (asking, not sold, prices):
+{comparables_text(db, search['name'], listing['id'])}
+"""
+
+    details = f"""LISTING
+Title: {listing.get('title')}
+Asking price: {('$' + format(listing['price'], ',')) if listing.get('price') is not None else 'not stated'}
+Location: {listing.get('location') or '?'}
+URL: {listing.get('url')}
+
+Description:
+{item_description(item) or '(no description)'}
+
+Other listing fields from the API:
+{item_extra_details(item)}
+
+{len(photos)} photo(s) follow."""
+
+    content = [{"type": "text", "text": details}]
+    for i, (mt, b64) in enumerate(photos, 1):
+        content.append({"type": "text", "text": f"Photo {i}:"})
+        content.append({"type": "image", "source": {"type": "base64", "media_type": mt, "data": b64}})
+
+    body = {
+        "model": g.get("model", "claude-sonnet-5-5"),
+        "max_tokens": 1500,
+        "system": system,
+        "tools": [build_tool(variants)],
+        "tool_choice": {"type": "tool", "name": "report_listing"},
+        "messages": [{"role": "user", "content": content}],
+    }
+    resp = http_request("POST", ANTHROPIC_URL, json_body=body, timeout=120, headers={
+        "x-api-key": env("ANTHROPIC_API_KEY"),
+        "anthropic-version": "2023-06-01",
+    })
+    usage = resp.get("usage", {})
+    for block in resp.get("content", []):
+        if block.get("type") == "tool_use" and block.get("name") == "report_listing":
+            result = block["input"]
+            result["_photos_checked"] = len(photos)
+            return result, usage
+    raise RuntimeError("AI response did not include an assessment")
+
+
+def decide(assessment: dict, listing: dict, search: dict) -> tuple[bool, str]:
+    if not assessment.get("matches_target"):
+        return False, "not the target item: " + (assessment.get("mismatch_reason") or "")
+    rules = search.get("rules", {})
+    variant = assessment.get("variant", "unknown")
+    rule = rules.get(variant)
+    if rule is None:
+        return False, f"variant {variant} not wanted"
+    price = listing.get("price")
+    if price is not None and rule.get("max_price") and price > rule["max_price"]:
+        return False, f"{variant} over max price ${rule['max_price']:,}"
+    score = int(assessment.get("deal_score", 0))
+    if score < int(rule.get("min_deal_score", 1)):
+        return False, f"{variant} deal score {score} below {rule.get('min_deal_score')}"
+    if assessment.get("scam_risk") == "high" and not search.get("alert_high_scam_risk", False):
+        return False, "high scam risk"
+    return True, f"{variant} score {score}"
+
+
+# --------------------------------------------------------------------------- #
+# Telegram
+# --------------------------------------------------------------------------- #
+def tg(method: str, payload: dict | None = None, files: dict | None = None):
+    token = env("TELEGRAM_BOT_TOKEN")
+    url = TELEGRAM_BASE.format(token=token, method=method)
+    if files:
+        boundary = uuid.uuid4().hex
+        parts = []
+        for k, v in (payload or {}).items():
+            v = json.dumps(v) if isinstance(v, (dict, list)) else str(v)
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+        for k, (fname, blob, mt) in files.items():
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"; '
+                         f'filename="{fname}"\r\nContent-Type: {mt}\r\n\r\n'.encode() + blob + b"\r\n")
+        parts.append(f"--{boundary}--\r\n".encode())
+        return http_request("POST", url, data=b"".join(parts), timeout=60, headers={
+            "Content-Type": f"multipart/form-data; boundary={boundary}"})
+    return http_request("POST", url, json_body=payload or {}, timeout=60)
+
+
+def esc(s) -> str:
+    return html.escape(str(s or ""), quote=False)
+
+
+def format_alert(listing: dict, a: dict, search: dict) -> tuple[str, str]:
+    variant = a.get("variant", "unknown")
+    conf = a.get("variant_confidence", "")
+    head = {"unknown": "❓ Drivetrain/variant unclear"}.get(variant, f"✅ {variant} ({conf} confidence)")
+    price = f"${listing['price']:,}" if listing.get("price") is not None else "Price not stated"
+    fair = f" · AI fair price ~${a['estimated_fair_price']:,}" if a.get("estimated_fair_price") else ""
+    facts = " · ".join(x for x in [
+        str(a["year"]) if a.get("year") else None,
+        f"{a['odometer_km']:,} km" if a.get("odometer_km") else None,
+        a.get("transmission") if a.get("transmission") not in (None, "unknown") else None,
+        listing.get("location") or None,
+    ] if x)
+    flags = a.get("red_flags") or []
+    lines = [
+        f"🚨 <b>{esc(search['name'])}</b> · Deal score <b>{a.get('deal_score')}/10</b>",
+        f"<b>{esc(listing.get('title'))}</b>",
+        f"💰 {price}{fair}",
+        f"📍 {esc(facts)}" if facts else None,
+        f"{head}: {esc(a.get('variant_evidence'))}",
+        f"💡 {esc(a.get('deal_reasoning'))}",
+        (f"⚠️ {esc('; '.join(flags))}" if flags else None),
+        (f"🛑 Scam risk: {esc(a.get('scam_risk'))}" if a.get("scam_risk") != "low" else None),
+    ]
+    caption = "\n".join(l for l in lines if l)
+    if len(caption) > 1000:  # Telegram caption limit is 1024
+        caption = caption[:990] + "…"
+    msg = f"✉️ Tap to copy, then paste to the seller:\n<code>{esc(a.get('seller_message'))}</code>"
+    return caption, msg
+
+
+def send_alert(listing: dict, a: dict, search: dict, photo: tuple[str, str] | None) -> None:
+    chat = env("TELEGRAM_CHAT_ID")
+    caption, msg = format_alert(listing, a, search)
+    buttons = {"inline_keyboard": [[{"text": "Open listing", "url": listing["url"]}]]}
+    sent = False
+    if photo:
+        mt, b64 = photo
+        ext = mt.split("/")[-1]
+        try:
+            tg("sendPhoto", {"chat_id": chat, "caption": caption, "parse_mode": "HTML",
+                             "reply_markup": buttons},
+               files={"photo": (f"listing.{ext}", base64.b64decode(b64), mt)})
+            sent = True
+        except Exception as e:
+            log(f"  photo alert failed, sending text instead: {e}")
+    if not sent:
+        tg("sendMessage", {"chat_id": chat, "text": caption, "parse_mode": "HTML",
+                           "reply_markup": buttons, "disable_web_page_preview": False})
+    tg("sendMessage", {"chat_id": chat, "text": msg, "parse_mode": "HTML"})
+
+
+# --------------------------------------------------------------------------- #
+# Main cycle
+# --------------------------------------------------------------------------- #
+def upsert_seen(db, search_name: str, l: dict, status: str, reason: str, now: str) -> None:
+    db.execute(
+        """INSERT INTO listings(id, search, title, price, url, location, first_seen, last_seen,
+                                status, reason)
+           VALUES (?,?,?,?,?,?,?,?,?,?)
+           ON CONFLICT(id, search) DO UPDATE SET
+             title=excluded.title, price=excluded.price, last_seen=excluded.last_seen,
+             status=excluded.status, reason=excluded.reason""",
+        (l["id"], search_name, l["title"], l["price"], l["url"], l["location"], now, now,
+         status, reason))
+
+
+def run_once(cfg: dict, db, dry_run: bool = False) -> dict:
+    g = cfg["general"]
+    now_local = local_now(cfg)
+    today = now_local.strftime("%Y-%m-%d")
+    now = now_local.isoformat(timespec="seconds")
+    stats = {"new": 0, "filtered": 0, "queued": 0, "assessed": 0, "alerts": 0, "errors": 0}
+
+    # 1) Find new listings
+    for search in cfg["searches"]:
+        name = search["name"]
+        first_run = db.execute("SELECT 1 FROM listings WHERE search = ? LIMIT 1",
+                               (name,)).fetchone() is None
+        pages = int(search.get("first_run_pages", 2) if first_run else search.get("pages", 1))
+        try:
+            raw = search_listings(search, pages)
+        except Exception as e:
+            log(f"Search '{name}' failed: {e}")
+            stats["errors"] += 1
+            continue
+        bump_usage(db, today, searches=pages)
+
+        for r in raw:
+            l = normalize_search_listing(r)
+            if not l["id"]:
+                continue
+            row = db.execute("SELECT status, price, assessment FROM listings WHERE id=? AND search=?",
+                             (l["id"], name)).fetchone()
+            if row:
+                db.execute("UPDATE listings SET last_seen=? WHERE id=? AND search=?",
+                           (now, l["id"], name))
+                # Re-check a listing if its price has dropped enough.
+                old, new = row["price"], l["price"]
+                drop = float(search.get("recheck_on_price_drop_pct", 0))
+                was_target = row["assessment"] and json.loads(row["assessment"]).get("matches_target")
+                if (drop and old and new and new <= old * (1 - drop / 100)
+                        and row["status"] in ("assessed", "alerted") and was_target):
+                    log(f"  price drop ${old:,} -> ${new:,}: re-checking")
+                    db.execute("UPDATE listings SET price=?, status='pending', attempts=0, "
+                               "reason='price drop' WHERE id=? AND search=?", (new, l["id"], name))
+                    stats["queued"] += 1
+                continue
+
+            stats["new"] += 1
+            if first_run and not g.get("alert_on_first_run", True):
+                upsert_seen(db, name, l, "seed", "existed before first run", now)
+                continue
+            ok, why = prefilter(l, search)
+            upsert_seen(db, name, l, "pending" if ok else "filtered", why, now)
+            stats["queued" if ok else "filtered"] += 1
+        db.commit()
+
+    # 2) Assess queued listings with the AI (bounded by per-run and per-day limits)
+    per_run = int(g.get("max_ai_checks_per_run", 8))
+    per_day = int(g.get("max_ai_checks_per_day", 40))
+    searches = {s["name"]: s for s in cfg["searches"]}
+    pending = db.execute(
+        "SELECT * FROM listings WHERE status='pending' ORDER BY first_seen DESC LIMIT ?",
+        (per_run,)).fetchall()
+
+    for row in pending:
+        if get_usage(db, today)["ai_checks"] >= per_day:
+            log("Daily AI check limit reached; the rest will wait until tomorrow.")
+            break
+        search = searches.get(row["search"])
+        if not search:
+            continue
+        listing = {k: row[k] for k in ("id", "title", "price", "url", "location")}
+        listing["photo"] = None
+        try:
+            item = fetch_item(listing["id"])
+            bump_usage(db, today, items=1)
+            listing["price"] = to_number(dig(item, "price.amount")) or listing["price"]
+            listing["location"] = dig(item, "location_text") or listing["location"]
+            a, usage = assess_listing(cfg, search, listing, item, db, today)
+            bump_usage(db, today, ai_checks=1, input_tokens=usage.get("input_tokens", 0),
+                       output_tokens=usage.get("output_tokens", 0))
+            stats["assessed"] += 1
+            alert, why = decide(a, listing, search)
+            status = "assessed"
+            if alert:
+                photos = download_photos(item_photo_urls(item), 1)
+                if dry_run:
+                    log("  [dry run] would alert:\n" + "\n".join(format_alert(listing, a, search)))
+                else:
+                    send_alert(listing, a, search, photos[0] if photos else None)
+                    bump_usage(db, today, alerts=1)
+                status = "alerted"
+                stats["alerts"] += 1
+            db.execute(
+                """UPDATE listings SET status=?, reason=?, assessment=?, variant=?, year=?,
+                       odometer_km=?, deal_score=?, price=?, alerted_at=? WHERE id=? AND search=?""",
+                (status, why, json.dumps(a), a.get("variant"), a.get("year"),
+                 a.get("odometer_km"), a.get("deal_score"), listing["price"],
+                 now if alert else None, row["id"], row["search"]))
+            log(f"  checked listing {row['id']}: {status} ({why})")
+        except Exception as e:
+            attempts = row["attempts"] + 1
+            db.execute("UPDATE listings SET attempts=?, status=?, reason=? WHERE id=? AND search=?",
+                       (attempts, "pending" if attempts < MAX_ATTEMPTS else "error",
+                        str(e)[:300], row["id"], row["search"]))
+            log(f"  error on listing {row['id']} (attempt {attempts}): {e}")
+            stats["errors"] += 1
+        db.commit()
+
+    # 3) Once-a-day summary so you know it's alive
+    hour = g.get("summary_hour")
+    if (hour is not None and not dry_run and now_local.hour >= int(hour)
+            and meta_get(db, "last_summary") != today):
+        send_summary(cfg, db, today)
+        meta_set(db, "last_summary", today)
+
+    log("Run complete: " + ", ".join(f"{k}={v}" for k, v in stats.items()))
+    return stats
+
+
+def estimate_cost(cfg: dict, u: dict) -> float:
+    g = cfg["general"]
+    ai = (u["input_tokens"] * float(g.get("price_input_per_mtok", 2.0))
+          + u["output_tokens"] * float(g.get("price_output_per_mtok", 10.0))) / 1e6
+    credits = (u["searches"] + u["items"]) * float(g.get("price_per_scrape_credit", 0.002))
+    return ai + credits
+
+
+def send_summary(cfg, db, today: str) -> None:
+    u = get_usage(db, today)
+    month = today[:7]
+    m = db.execute("""SELECT COALESCE(SUM(searches),0) searches, COALESCE(SUM(items),0) items,
+                      COALESCE(SUM(input_tokens),0) input_tokens,
+                      COALESCE(SUM(output_tokens),0) output_tokens,
+                      COALESCE(SUM(alerts),0) alerts FROM usage WHERE day LIKE ?""",
+                   (month + "%",)).fetchone()
+    text = (f"📊 <b>Sniper daily check-in</b> ({today})\n"
+            f"Searches run: {u['searches']}\nListings AI-checked: {u['ai_checks']}\n"
+            f"Alerts sent: {u['alerts']}\n"
+            f"Est. cost today: US${estimate_cost(cfg, u):.2f} · "
+            f"this month: US${estimate_cost(cfg, dict(m)):.2f}")
+    try:
+        tg("sendMessage", {"chat_id": env("TELEGRAM_CHAT_ID"), "text": text, "parse_mode": "HTML"})
+    except Exception as e:
+        log(f"Summary failed: {e}")
+
+
+# --------------------------------------------------------------------------- #
+# Setup / test commands
+# --------------------------------------------------------------------------- #
+def cmd_telegram_setup() -> None:
+    data = tg("getUpdates")
+    chats = {}
+    for upd in data.get("result", []):
+        msg = upd.get("message") or upd.get("channel_post") or {}
+        c = msg.get("chat") or {}
+        if c.get("id"):
+            chats[c["id"]] = c.get("username") or c.get("title") or c.get("first_name")
+    if not chats:
+        print("No messages found. Open your bot in Telegram, send it 'hi', then run this again.")
+        return
+    for cid, who in chats.items():
+        print(f"Chat ID: {cid}   ({who})")
+    print("Put that number in TELEGRAM_CHAT_ID.")
+
+
+def cmd_test_telegram(cfg) -> None:
+    fake_listing = {"title": "2010 Toyota Hilux SR 3.0 TD (TEST ALERT)", "price": 15500,
+                    "url": "https://www.facebook.com/marketplace/", "location": "Perth, WA"}
+    fake = {"variant": "2WD", "variant_confidence": "high", "deal_score": 8, "year": 2010,
+            "odometer_km": 210000, "transmission": "manual", "estimated_fair_price": 18500,
+            "variant_evidence": "TEST: Photo 5 shows only the gear stick, no transfer lever.",
+            "deal_reasoning": "TEST: about $3k under similar 2WD listings.",
+            "scam_risk": "low", "red_flags": [],
+            "seller_message": "Hi mate, is the Hilux still available? Could I come take a look this week?"}
+    send_alert(fake_listing, fake, cfg["searches"][0], None)
+    print("Test alert sent. Check Telegram.")
+
+
+def cmd_check(cfg) -> None:
+    for name in ("SCRAPECREATORS_API_KEY", "ANTHROPIC_API_KEY", "TELEGRAM_BOT_TOKEN",
+                 "TELEGRAM_CHAT_ID"):
+        print(f"{name}: {'set' if os.environ.get(name) else 'MISSING'}")
+    s = cfg["searches"][0]
+    res = [normalize_search_listing(r) for r in search_listings(s, 1)]
+    print(f"\nSearch '{s['name']}' returned {len(res)} listings. First few:")
+    for l in res[:5]:
+        ok, why = prefilter(l, s)
+        print(f"  {'PASS' if ok else 'skip'}  ${l['price'] or '?'}  {l['title']}  ({why})")
+    r = http_request("POST", ANTHROPIC_URL, timeout=60, headers={
+        "x-api-key": env("ANTHROPIC_API_KEY"), "anthropic-version": "2023-06-01"},
+        json_body={"model": cfg["general"].get("model", "claude-sonnet-5-5"), "max_tokens": 10,
+                   "messages": [{"role": "user", "content": "Reply with OK"}]})
+    print("\nAnthropic API:", "OK" if r.get("content") else r)
+
+
+def cmd_assess(cfg, db, url: str, send: bool) -> None:
+    m = re.search(r"/item/(\d+)", url)
+    lid = m.group(1) if m else ""
+    item = fetch_item(lid, url)
+    search = cfg["searches"][0]
+    listing = {"id": lid or url, "title": dig(item, "title", "marketplace_listing_title", default=""),
+               "price": to_number(dig(item, "price.amount")), "url": url,
+               "location": dig(item, "location_text", default=""), "photo": None}
+    today = local_now(cfg).strftime("%Y-%m-%d")
+    a, usage = assess_listing(cfg, search, listing, item, db, today)
+    alert, why = decide(a, listing, search)
+    print(json.dumps(a, indent=2))
+    print(f"\nDecision: {'ALERT' if alert else 'no alert'} ({why})")
+    print(f"Tokens: {usage}")
+    if send:
+        photos = download_photos(item_photo_urls(item), 1)
+        send_alert(listing, a, search, photos[0] if photos else None)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Marketplace sniper")
+    ap.add_argument("--config", default=str(DEFAULT_CONFIG))
+    ap.add_argument("--db", default=os.environ.get("SNIPER_DB", str(DEFAULT_DB)))
+    ap.add_argument("--loop", type=float, metavar="MINUTES", help="keep running every N minutes")
+    ap.add_argument("--dry-run", action="store_true", help="don't send Telegram alerts")
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--telegram-setup", action="store_true")
+    ap.add_argument("--test-telegram", action="store_true")
+    ap.add_argument("--assess", metavar="URL")
+    ap.add_argument("--send", action="store_true", help="with --assess, also send the alert")
+    args = ap.parse_args()
+
+    if args.telegram_setup:
+        return cmd_telegram_setup()
+    cfg = load_config(Path(args.config))
+    if args.test_telegram:
+        return cmd_test_telegram(cfg)
+    if args.check:
+        return cmd_check(cfg)
+    db = open_db(Path(args.db))
+    if args.assess:
+        return cmd_assess(cfg, db, args.assess, args.send)
+    if args.loop:
+        while True:
+            try:
+                run_once(cfg, db, args.dry_run)
+            except Exception as e:
+                log(f"Run failed: {e}")
+            time.sleep(args.loop * 60)
+    run_once(cfg, db, args.dry_run)
+
+
+if __name__ == "__main__":
+    main()

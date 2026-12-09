@@ -1,0 +1,138 @@
+# =========================================================================
+#  Marketplace Sniper – settings
+#  Edit anything here. API keys do NOT go in this file (see SETUP.md).
+# =========================================================================
+
+[general]
+region_name = "Perth, Western Australia"
+timezone = "Australia/Perth"
+
+# Which Claude model looks at the listings. Sonnet is the accurate choice for
+# reading photos. "claude-haiku-5-5" is ~20x cheaper but less reliable at
+# spotting small details like a transfer-case lever.
+model = "claude-sonnet-5-5"
+max_photos = 10                # photos sent to the AI per listing
+
+# Budget guards
+max_ai_checks_per_run = 8
+max_ai_checks_per_day = 40     # ~US$0.02 each with Sonnet -> worst case ~US$0.80/day
+
+# On the very first run, also check listings that are already up (true),
+# or only alert on listings posted from now on (false).
+alert_on_first_run = true
+
+# Daily "still alive" message to Telegram, sent on the first run after this hour (local time).
+summary_hour = 20
+
+# Used only for the cost estimate in the daily message (USD).
+price_input_per_mtok = 2.0     # Sonnet 5.5 input, per million tokens
+price_output_per_mtok = 10.0   # Sonnet 5.5 output, per million tokens
+price_per_scrape_credit = 0.0019
+
+
+# =========================================================================
+#  Search 1: N70 Hilux, 3.0 1KD turbo-diesel, around Perth
+# =========================================================================
+[[searches]]
+name = "N70 Hilux 3.0 TD"
+
+# --- What to search Facebook Marketplace for ---
+query = "hilux"
+lat = -31.9523          # Perth CBD
+lng = 115.8613
+radius_km = 200
+min_price = 4000        # drops $1 "swap" ads, parts and placeholders
+max_price = 20000
+sort_by = "creation_time_descend"   # newest first
+pages = 1               # result pages per check (each page = 1 credit)
+first_run_pages = 3     # look a bit deeper the first time
+
+# --- Free pre-filter on the title (no AI cost) ---
+title_must_include_any = ["hilux"]
+# Keep these specific: anything listed here is dropped without the AI seeing it.
+title_exclude = [
+  "wrecking", "wrecked", "parts only", "for parts", "wanted", "wtb",
+  "canopy only", "tray only", "tub only", "rims only", "wheels only",
+  "engine only", "gearbox only", "die cast", "diecast", "n80",
+]
+year_min = 2006
+year_max = 2015
+recheck_on_price_drop_pct = 8   # re-check a listing if its price drops by 8%+
+
+# --- What the AI is looking for ---
+brief = """
+The buyer wants a 7th-generation (N70) Toyota Hilux, built 2006-2015, with the
+1KD-FTV 3.0 litre turbo-diesel engine (badged D-4D / 3.0 TD).
+
+Must match:
+- N70 generation only. NOT the 2015-on N80 model (very different, angular styling).
+- 3.0 turbo-diesel 1KD only. NOT the 2.5 diesel (2KD), 2.7 petrol (2TR) or 4.0 V6 petrol (1GR).
+  Good engine evidence: "3.0", "3L", "1KD", "D-4D 3.0", or chassis codes KUN16R / KUN26R.
+  KUN15/KUN25 = 2.5 diesel (reject). TGN = 2.7 petrol (reject). GGN = 4.0 V6 (reject).
+  If the engine isn't stated, use the photos (bonnet scoop + diesel badging suggest a
+  turbo-diesel but don't separate the 2.5 from the 3.0). Unstated engine on an
+  otherwise-matching ad is OK: set matches_target true and mention it in red_flags.
+- Any cab style, any trim (Workmate, SR, SR5), any transmission.
+- Reject "wanted" ads, wrecks, parts-only, written-off/repairable write-off vehicles.
+
+Preference:
+- 2WD (KUN16R, sold as the "Hi-Rider" in SR/SR5 trim) is preferred.
+- 4WD (KUN26R) is fine too, but ONLY at a genuinely good price.
+- The buyer believes the 2WD 3.0 diesel was manual-only in Australia, so an
+  automatic is weak supporting evidence of 4WD (never decide on this alone).
+"""
+
+variants = ["2WD", "4WD"]
+
+variant_guide = """
+Telling a 2WD (KUN16R) from a 4WD (KUN26R) N70 Hilux:
+
+STRONGEST evidence - interior photo of the centre console:
+- 4WD: a second, shorter transfer-case lever (2H / 4H / 4L) sits beside or just
+  behind the main gear stick. Automatic 4WDs have this lever too.
+- 2WD: only the main gear stick, no second lever.
+
+Strong evidence - text:
+- "4x4", "4WD", "KUN26", "dual range", "low range" = 4WD.
+- "4x2", "2WD", "KUN16", "Hi-Rider", "Hi Rider" = 2WD.
+
+Good evidence - underneath / front wheels:
+- 4WD has a front differential and CV drive shafts with rubber boots running to
+  the front wheels. 2WD has no front diff or drive shafts.
+
+Weak evidence:
+- "4x4" decals on the tub/doors (can be added or removed by owners).
+
+IMPORTANT TRAP: the 2WD Hi-Rider has the same ride height, wheel arches and body
+as the 4x4. Exterior photos alone CANNOT tell them apart. If you have no clear
+console photo, no underside view and no explicit text, answer "unknown" -
+the buyer will ask the seller.
+"""
+
+deal_context = """
+Rough WA market guide (dealer asking prices seen Nov 2026; private sales are
+usually 10-20% below dealer):
+- 2008 SR 4x4 3.0 manual cab-chassis: ~$15,000 at a dealer.
+- 2012-2014 SR5 4x4 3.0 dual cab: ~$23,000-$37,000 at dealers depending on kms.
+- High kms (300,000+), rust, missing service history, or cracked/fatigued trays lower value.
+Known 1KD-FTV issues worth flagging: injector seal leaks ("injector cancer"),
+excessive blow-by, white/black smoke, and on later models DPF problems.
+Ask about injector replacement history if it isn't mentioned.
+Use the "similar listings seen recently" list as the strongest local price guide once it fills up.
+"""
+
+# --- When to alert you ---
+# deal_score is the AI's 1-10 rating: 5 = fair market price, 8+ = clearly cheap.
+[searches.rules.2WD]
+max_price = 12000
+min_deal_score = 5
+
+[searches.rules.4WD]
+max_price = 20000
+min_deal_score = 7
+
+# Can't tell from the ad -> you still get it, with a question for the seller.
+# Capped at the 4WD max, since an unclear one could turn out to be either.
+[searches.rules.unknown]
+max_price = 20000
+min_deal_score = 6
