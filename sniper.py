@@ -252,7 +252,10 @@ def queries_for_run(db, search: dict, backfill: bool) -> list[str]:
     key = f"rotation:{search['name']}"
     i = int(meta_get(db, key, 0))
     meta_set(db, key, i + 1)
-    return main + [extra[i % len(extra)]]
+    every = max(1, int(search.get("extra_every_runs", 1)))  # saves credits
+    if i % every:
+        return main
+    return main + [extra[(i // every) % len(extra)]]
 
 
 def search_listings(search: dict, pages: int, query: str | None = None) -> tuple[list[dict], int]:
@@ -592,7 +595,7 @@ def esc(s) -> str:
 def format_alert(listing: dict, a: dict, search: dict) -> tuple[str, str]:
     variant = a.get("variant", "unknown")
     conf = a.get("variant_confidence", "")
-    head = {"unknown": "❓ Drivetrain/variant unclear"}.get(variant, f"✅ {variant} ({conf} confidence)")
+    head = {"unknown": "❓ Version unclear"}.get(variant, f"✅ {variant} ({conf} confidence)")
     price = f"${listing['price']:,}" if listing.get("price") is not None else "Price not stated"
     fair = f" · AI fair price ~${a['estimated_fair_price']:,}" if a.get("estimated_fair_price") else ""
     facts = " · ".join(x for x in [

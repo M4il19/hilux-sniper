@@ -41,6 +41,7 @@ query = "hilux"           # checked every run, newest first
 # Extra phrases: one is added to each run in rotation (all of them on a catch-up run).
 # Catches ads whose titles don't match the plain search well.
 extra_queries = ["hilux single cab", "hilux cab chassis 4x4", "hilux sr 4x4", "hilux tray 4x4", "kun26"]
+extra_every_runs = 3      # add an extra phrase every 3rd run (each search = 1 credit)
 lat = -31.9523          # Perth CBD
 lng = 115.8613
 radius_km = 200
@@ -138,3 +139,91 @@ min_deal_score = 5
 [searches.rules.unknown]
 max_price = 20000
 min_deal_score = 5
+
+
+# =========================================================================
+#  Search 2: Mercedes-Benz E280 CDI / E320 CDI (W211), around Perth
+# =========================================================================
+[[searches]]
+name = "Mercedes E280/E320 CDI"
+
+query = "mercedes e320 cdi"
+extra_queries = ["mercedes e280 cdi", "e320 cdi", "e280 cdi", "mercedes e class diesel", "mercedes benz e class wagon"]
+extra_every_runs = 3
+lat = -31.9523
+lng = 115.8613
+radius_km = 200
+min_price = 3000
+max_price = 20000
+sort_by = "creation_time_descend"
+pages = 1
+first_run_pages = 3
+
+title_must_include_any = ["mercedes", "benz", "e320", "e280", "e 320", "e 280", "e-class", "e class"]
+title_exclude = [
+  "wrecking", "wrecked", "parts only", "for parts", "wanted", "wtb",
+  "ml320", "ml 320", "ml280", "ml 280", "ml350", "gl320", "r320", "cls",
+  "sprinter", "vito", "valente", "viano", "slk", "clk",
+  "c200", "c220", "c250", "c280", "c300", "e200", "e220", "e240", "e250", "e270",
+  "e350", "e500", "e55", "e63", "s320", "s350",
+]
+year_min = 2005
+year_max = 2011
+recheck_on_price_drop_pct = 8
+
+brief = """
+The buyer wants a Mercedes-Benz E-Class W211 (sedan) or S211 (wagon/estate) with a
+diesel E280 CDI or E320 CDI, built roughly 2005-2011.
+
+Must match:
+- E280 CDI or E320 CDI DIESEL only. The badge on the boot lid reads "E 280 CDI" or "E 320 CDI".
+  REJECT the PETROL E280 and E320 (badge has no "CDI"; fuel type petrol/gasoline).
+  REJECT other E-Class engines: E200, E220 CDI, E240, E250 CDI, E270 CDI, E300, E350, E500, E55/E63 AMG.
+  REJECT other Mercedes models with "320 CDI"/"280 CDI": ML, GL, R-Class, CLS, S-Class, Sprinter, Vito, Viano.
+- W211/S211 generation (2002-2009 body; facelift from mid-2006 has clear-lens tail lights and
+  a revised grille/bumper). The later W212 E-Class (2009 on, angular "four-eye" headlights)
+  was not sold as E280/E320 CDI here: reject unless the ad clearly says E280/E320 CDI.
+- Sedan or wagon both OK. Any colour, any trim (Classic, Elegance, Avantgarde).
+- If the API lists the fuel type as gasoline/petrol, reject.
+- Reject "wanted" ads, wrecks, parts-only, written-off/repairable write-off vehicles.
+- If the engine isn't clear but everything else fits, set matches_target true, variant
+  "unknown", and say so in red_flags.
+"""
+
+variants = ["E320 CDI", "E280 CDI"]
+
+variant_guide = """
+Telling the variants apart:
+- Boot lid badge: "E 320 CDI" or "E 280 CDI" (photos of the rear). Strongest evidence.
+- Ad text / title / API fields: "E320 CDI", "E280 CDI", "320CDI", "280CDI", "3.0 V6 diesel".
+- Fuel type field = diesel supports either CDI. Petrol/gasoline = not a match.
+- From mid-2005 both use the same 3.0 V6 diesel (OM642); the E280 CDI is the lower-power tune.
+  Early 2005 E320 CDI may be the 3.2 inline-6 (OM648): still an E320 CDI match.
+- Badge-delete cars or ads with no engine info: answer "unknown" so the buyer can ask.
+"""
+
+deal_context = """
+No verified local price guide yet: lean on the "similar listings seen recently" list as it
+fills up, and on general knowledge of Australian private-sale prices for 2005-2009 W211 diesels.
+High kms are normal for these; full service history matters a lot.
+Known issues worth flagging when not addressed in the ad:
+- OM642 V6 diesel: oil cooler seal leaks (oil in the engine V), intake manifold / swirl flap
+  problems, injector seal leaks.
+- 7G-Tronic gearbox: conductor plate / valve body faults (limp mode, harsh shifts).
+- 2005-2006 pre-facelift cars: SBC electro-hydraulic brake system (pump failure, warning lights).
+- Air suspension (Airmatic) on some cars and self-levelling rear on wagons: sagging, compressor faults.
+Ask about service history and whether these have been done.
+"""
+
+# --- When to alert you ---
+[searches.rules."E320 CDI"]
+max_price = 15000
+min_deal_score = 5
+
+[searches.rules."E280 CDI"]
+max_price = 15000
+min_deal_score = 5
+
+[searches.rules.unknown]
+max_price = 15000
+min_deal_score = 6
