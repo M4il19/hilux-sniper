@@ -126,9 +126,9 @@ const TABS = [
   { key: "deals",    label: "Deals",        test: l => l.category === "alert" },
   { key: "matches",  label: "All matches",  test: l => l.category === "alert" || l.category === "match" },
   { key: "checking", label: "Not checked yet", test: l => l.category === "unchecked" },
-  { key: "rejected", label: "Not a match",  test: l => l.category === "rejected" || l.category === "filtered" },
+  { key: "rejected", label: "Hilux, not a match", test: l => l.category === "rejected" || (l.category === "filtered" && /hilux/i.test(l.title || "")) },
   { key: "gone",     label: "Sold / removed", test: l => l.category === "gone" },
-  { key: "all",      label: "Everything",   test: () => true },
+  { key: "all",      label: "Every Hilux seen", test: l => /hilux/i.test(l.title || "") || !!l.ai },
 ];
 let DATA = null, tab = "matches";
 const $ = id => document.getElementById(id);
