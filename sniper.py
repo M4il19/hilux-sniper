@@ -200,6 +200,12 @@ def open_db(path: Path) -> sqlite3.Connection:
     db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
     db.executescript(SCHEMA)
+    # Columns added after the first version: add them to older databases.
+    have = {r["name"] for r in db.execute("PRAGMA table_info(listings)")}
+    for col, typ in (("photo", "TEXT"), ("created", "TEXT"), ("found_by", "TEXT")):
+        if col not in have:
+            db.execute(f"ALTER TABLE listings ADD COLUMN {col} {typ}")
+    db.commit()
     return db
 
 
@@ -235,9 +241,24 @@ def sc_get(endpoint: str, params: dict) -> dict:
                         headers={"x-api-key": key}, params=params, timeout=90)
 
 
-def search_listings(search: dict, pages: int) -> list[dict]:
+def queries_for_run(db, search: dict, backfill: bool) -> list[str]:
+    """Main query every run, plus one of the extra queries in rotation (all of them on a backfill)."""
+    main = [search["query"]] if search.get("query") else []
+    extra = list(search.get("extra_queries", []))
+    if not extra:
+        return main
+    if backfill:
+        return main + extra
+    key = f"rotation:{search['name']}"
+    i = int(meta_get(db, key, 0))
+    meta_set(db, key, i + 1)
+    return main + [extra[i % len(extra)]]
+
+
+def search_listings(search: dict, pages: int, query: str | None = None) -> tuple[list[dict], int]:
+    """Returns (listings, pages actually fetched)."""
     params = {
-        "query": search.get("query"),
+        "query": query or search.get("query"),
         "lat": search["lat"],
         "lng": search["lng"],
         "radius_km": search.get("radius_km"),
@@ -247,16 +268,17 @@ def search_listings(search: dict, pages: int) -> list[dict]:
         "date_listed": search.get("date_listed"),
         "category_id": search.get("category_id"),
     }
-    out, cursor = [], None
+    out, cursor, fetched = [], None, 0
     for _ in range(max(1, pages)):
         if cursor:
             params["cursor"] = cursor
         data = sc_get("search", params)
+        fetched += 1
         out.extend(data.get("listings") or [])
         cursor = data.get("cursor")
         if not data.get("has_next_page") or not cursor:
             break
-    return out
+    return out, fetched
 
 
 def normalize_search_listing(raw: dict) -> dict:
@@ -623,19 +645,21 @@ def send_alert(listing: dict, a: dict, search: dict, photo: tuple[str, str] | No
 # --------------------------------------------------------------------------- #
 # Main cycle
 # --------------------------------------------------------------------------- #
-def upsert_seen(db, search_name: str, l: dict, status: str, reason: str, now: str) -> None:
+def upsert_seen(db, search_name: str, l: dict, status: str, reason: str, now: str,
+                query: str = "") -> None:
     db.execute(
         """INSERT INTO listings(id, search, title, price, url, location, first_seen, last_seen,
-                                status, reason)
-           VALUES (?,?,?,?,?,?,?,?,?,?)
+                                status, reason, photo, created, found_by)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
            ON CONFLICT(id, search) DO UPDATE SET
              title=excluded.title, price=excluded.price, last_seen=excluded.last_seen,
              status=excluded.status, reason=excluded.reason""",
         (l["id"], search_name, l["title"], l["price"], l["url"], l["location"], now, now,
-         status, reason))
+         status, reason, l.get("photo"), l.get("created"), query))
 
 
-def run_once(cfg: dict, db, dry_run: bool = False) -> dict:
+def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
+             max_checks: int | None = None) -> dict:
     g = cfg["general"]
     now_local = local_now(cfg)
     today = now_local.strftime("%Y-%m-%d")
@@ -647,24 +671,31 @@ def run_once(cfg: dict, db, dry_run: bool = False) -> dict:
         name = search["name"]
         first_run = db.execute("SELECT 1 FROM listings WHERE search = ? LIMIT 1",
                                (name,)).fetchone() is None
-        pages = int(search.get("first_run_pages", 2) if first_run else search.get("pages", 1))
-        try:
-            raw = search_listings(search, pages)
-        except Exception as e:
-            log(f"Search '{name}' failed: {e}")
-            stats["errors"] += 1
-            continue
-        bump_usage(db, today, searches=pages)
+        if backfill_pages:
+            pages = backfill_pages
+        else:
+            pages = int(search.get("first_run_pages", 2) if first_run else search.get("pages", 1))
+        raw = []
+        for q in queries_for_run(db, search, backfill=bool(backfill_pages) or first_run):
+            try:
+                got, fetched = search_listings(search, pages, q)
+            except Exception as e:
+                log(f"Search '{q}' failed: {e}")
+                stats["errors"] += 1
+                continue
+            bump_usage(db, today, searches=fetched)
+            raw.extend((r, q) for r in got)
+        log(f"Searched {name}: {len(raw)} results")
 
-        for r in raw:
+        for r, q in raw:
             l = normalize_search_listing(r)
             if not l["id"]:
                 continue
             row = db.execute("SELECT status, price, assessment FROM listings WHERE id=? AND search=?",
                              (l["id"], name)).fetchone()
             if row:
-                db.execute("UPDATE listings SET last_seen=? WHERE id=? AND search=?",
-                           (now, l["id"], name))
+                db.execute("UPDATE listings SET last_seen=?, photo=COALESCE(photo, ?) "
+                           "WHERE id=? AND search=?", (now, l.get("photo"), l["id"], name))
                 # Re-check a listing if its price has dropped enough.
                 old, new = row["price"], l["price"]
                 drop = float(search.get("recheck_on_price_drop_pct", 0))
@@ -682,13 +713,16 @@ def run_once(cfg: dict, db, dry_run: bool = False) -> dict:
                 upsert_seen(db, name, l, "seed", "existed before first run", now)
                 continue
             ok, why = prefilter(l, search)
-            upsert_seen(db, name, l, "pending" if ok else "filtered", why, now)
+            upsert_seen(db, name, l, "pending" if ok else "filtered", why, now, q)
             stats["queued" if ok else "filtered"] += 1
         db.commit()
 
     # 2) Assess queued listings with the AI (bounded by per-run and per-day limits)
     per_run = int(g.get("max_ai_checks_per_run", 8))
     per_day = int(g.get("max_ai_checks_per_day", 40))
+    if max_checks and max_checks > per_run:  # a manual "catch up" run may do more
+        per_day += max_checks - per_run
+        per_run = max_checks
     searches = {s["name"]: s for s in cfg["searches"]}
     pending = db.execute(
         "SELECT * FROM listings WHERE status='pending' ORDER BY first_seen DESC LIMIT ?",
@@ -723,12 +757,16 @@ def run_once(cfg: dict, db, dry_run: bool = False) -> dict:
                     bump_usage(db, today, alerts=1)
                 status = "alerted"
                 stats["alerts"] += 1
+            item_photos = item_photo_urls(item)
             db.execute(
                 """UPDATE listings SET status=?, reason=?, assessment=?, variant=?, year=?,
-                       odometer_km=?, deal_score=?, price=?, alerted_at=? WHERE id=? AND search=?""",
+                       odometer_km=?, deal_score=?, price=?, alerted_at=?,
+                       photo=COALESCE(?, photo), created=COALESCE(?, created),
+                       location=? WHERE id=? AND search=?""",
                 (status, why, json.dumps(a), a.get("variant"), a.get("year"),
                  a.get("odometer_km"), a.get("deal_score"), listing["price"],
-                 now if alert else None, row["id"], row["search"]))
+                 now if alert else None, item_photos[0] if item_photos else None,
+                 dig(item, "creation_time"), listing["location"], row["id"], row["search"]))
             log(f"  checked listing {row['id']}: {status} ({why})")
         except HttpError as e:
             if e.status == 404:  # sold or removed before we got to it
@@ -760,6 +798,59 @@ def run_once(cfg: dict, db, dry_run: bool = False) -> dict:
 
     log("Run complete: " + ", ".join(f"{k}={v}" for k, v in stats.items()))
     return stats
+
+
+# --------------------------------------------------------------------------- #
+# Web page export (GitHub Pages)
+# --------------------------------------------------------------------------- #
+def listing_category(status: str, a: dict | None) -> str:
+    if status == "alerted":
+        return "alert"
+    if status == "assessed":
+        return "match" if a and a.get("matches_target") else "rejected"
+    if status == "gone":
+        return "gone"
+    if status == "filtered":
+        return "filtered"
+    return "unchecked"
+
+
+def export_site(cfg: dict, db, outdir: Path) -> int:
+    """Write listings.json + the page into outdir. Returns number of listings exported."""
+    outdir.mkdir(parents=True, exist_ok=True)
+    keep = ("matches_target", "mismatch_reason", "variant", "variant_confidence",
+            "variant_evidence", "year", "odometer_km", "transmission", "condition_notes",
+            "estimated_fair_price", "deal_score", "deal_reasoning", "scam_risk", "red_flags",
+            "seller_message")
+    out = []
+    for r in db.execute("SELECT * FROM listings ORDER BY COALESCE(created, first_seen) DESC"):
+        a = json.loads(r["assessment"]) if r["assessment"] else None
+        item = {
+            "id": r["id"], "search": r["search"], "title": r["title"], "price": r["price"],
+            "url": r["url"], "location": r["location"], "photo": r["photo"],
+            "created": r["created"], "first_seen": r["first_seen"], "last_seen": r["last_seen"],
+            "status": r["status"], "reason": r["reason"], "alerted_at": r["alerted_at"],
+            "category": listing_category(r["status"], a),
+        }
+        if a:
+            item["ai"] = {k: a.get(k) for k in keep if a.get(k) not in (None, "", [])}
+        out.append(item)
+    s = cfg["searches"][0]
+    payload = {
+        "updated": local_now(cfg).isoformat(timespec="seconds"),
+        "region": cfg["general"].get("region_name", ""),
+        "searches": [{"name": x["name"], "radius_km": x.get("radius_km"),
+                      "min_price": x.get("min_price"), "max_price": x.get("max_price"),
+                      "rules": x.get("rules", {})} for x in cfg["searches"]],
+        "current_search": s["name"],
+        "listings": out,
+    }
+    (outdir / "listings.json").write_text(json.dumps(payload, ensure_ascii=False))
+    page = HERE / "site" / "index.html"
+    if page.exists():
+        (outdir / "index.html").write_text(page.read_text())
+    (outdir / ".nojekyll").write_text("")
+    return len(out)
 
 
 def estimate_cost(cfg: dict, u: dict) -> float:
@@ -826,7 +917,7 @@ def cmd_check(cfg) -> None:
                  "TELEGRAM_CHAT_ID"):
         print(f"{name}: {'set' if os.environ.get(name) else 'MISSING'}")
     s = cfg["searches"][0]
-    res = [normalize_search_listing(r) for r in search_listings(s, 1)]
+    res = [normalize_search_listing(r) for r in search_listings(s, 1)[0]]
     print(f"\nSearch '{s['name']}' returned {len(res)} listings. First few:")
     for l in res[:5]:
         ok, why = prefilter(l, s)
@@ -868,6 +959,11 @@ def main() -> None:
     ap.add_argument("--test-telegram", action="store_true")
     ap.add_argument("--assess", metavar="URL")
     ap.add_argument("--send", action="store_true", help="with --assess, also send the alert")
+    ap.add_argument("--backfill", type=int, default=0, metavar="PAGES",
+                    help="look back this many result pages for every search phrase")
+    ap.add_argument("--max-checks", type=int, default=0,
+                    help="allow more AI checks this run (catch-up)")
+    ap.add_argument("--export", metavar="DIR", help="write the web page + listings.json to DIR")
     args = ap.parse_args()
 
     if args.telegram_setup:
@@ -878,6 +974,9 @@ def main() -> None:
     if args.check:
         return cmd_check(cfg)
     db = open_db(Path(args.db))
+    if args.export:
+        n = export_site(cfg, db, Path(args.export))
+        return log(f"Exported {n} listings to {args.export}")
     if args.assess:
         return cmd_assess(cfg, db, args.assess, args.send)
     if args.loop:
@@ -887,7 +986,7 @@ def main() -> None:
             except Exception as e:
                 log(f"Run failed: {e}")
             time.sleep(args.loop * 60)
-    run_once(cfg, db, args.dry_run)
+    run_once(cfg, db, args.dry_run, backfill_pages=args.backfill, max_checks=args.max_checks)
 
 
 if __name__ == "__main__":

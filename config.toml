@@ -37,7 +37,10 @@ price_per_scrape_credit = 0.0019
 name = "N70 Hilux single cab 4x4"
 
 # --- What to search Facebook Marketplace for ---
-query = "hilux"
+query = "hilux"           # checked every run, newest first
+# Extra phrases: one is added to each run in rotation (all of them on a catch-up run).
+# Catches ads whose titles don't match the plain search well.
+extra_queries = ["hilux single cab", "hilux cab chassis 4x4", "hilux sr 4x4", "hilux tray 4x4", "kun26"]
 lat = -31.9523          # Perth CBD
 lng = 115.8613
 radius_km = 200
