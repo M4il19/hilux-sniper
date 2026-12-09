@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Hilux Sniper</title>
+<style>
+  :root {
+    --bg: #f2f3f5; --card: #ffffff; --ink: #121417; --muted: #626a73; --line: #e3e6ea;
+    --accent: #1b6ef3; --good: #12805c; --good-bg: #e3f5ec; --warn: #a15c00; --warn-bg: #fff2dc;
+    --bad: #b3261e; --bad-bg: #fde8e7; --chip: #eef0f3; --shadow: 0 1px 2px rgba(0,0,0,.06), 0 2px 8px rgba(0,0,0,.04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101214; --card: #1a1d21; --ink: #eceef1; --muted: #9aa3ad; --line: #2a2f35;
+      --accent: #5b9bff; --good: #4fd39a; --good-bg: #133227; --warn: #ffb54d; --warn-bg: #3a2a10;
+      --bad: #ff8a80; --bad-bg: #3b1a18; --chip: #262a30; --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line);
+    padding: 12px 16px 0; padding-top: max(12px, env(safe-area-inset-top)); }
+  .top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .updated { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 12px 0 10px; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: none; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    border-radius: 999px; padding: 7px 13px; font: inherit; font-size: 14px; cursor: pointer; }
+  .tab[aria-pressed="true"] { background: var(--ink); color: var(--card); border-color: var(--ink); }
+  .tab .n { opacity: .7; margin-left: 4px; }
+  .tools { display: flex; gap: 8px; padding-bottom: 12px; }
+  .tools input, .tools select { font: inherit; font-size: 14px; color: var(--ink); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+  .tools input { flex: 1; }
+  main { padding: 14px 12px 40px; max-width: 1200px; margin: 0 auto; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 12px; }
+  @media (min-width: 700px) { .grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; } }
+  .card { background: var(--card); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow);
+    border: 1px solid var(--line); cursor: pointer; display: flex; flex-direction: column; text-align: left;
+    padding: 0; font: inherit; color: inherit; }
+  .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .ph { position: relative; aspect-ratio: 1 / 1; background: var(--chip); overflow: hidden; }
+  .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ph .none { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 12px; text-align: center; padding: 8px; }
+  .badge { position: absolute; top: 8px; left: 8px; border-radius: 6px; padding: 3px 7px; font-size: 12px; font-weight: 600; }
+  .b-alert { background: var(--good); color: #fff; }
+  .b-gone { background: #555; color: #fff; }
+  .score { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,.72); color: #fff;
+    border-radius: 6px; padding: 3px 7px; font-size: 12px; font-weight: 700; }
+  .body { padding: 9px 10px 11px; display: flex; flex-direction: column; gap: 3px; }
+  .price { font-weight: 700; font-size: 17px; }
+  .price small { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 4px; }
+  .title { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .chip { font-size: 11.5px; border-radius: 5px; padding: 2px 6px; background: var(--chip); color: var(--muted); }
+  .c-good { background: var(--good-bg); color: var(--good); }
+  .c-warn { background: var(--warn-bg); color: var(--warn); }
+  .c-bad { background: var(--bad-bg); color: var(--bad); }
+  .why { color: var(--muted); font-size: 12.5px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; }
+  .empty { text-align: center; color: var(--muted); padding: 60px 20px; }
+  .rules { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
+
+  dialog { border: none; padding: 0; width: min(640px, 100vw); max-height: 100dvh; border-radius: 16px;
+    background: var(--card); color: var(--ink); }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  @media (max-width: 640px) { dialog { margin: auto 0 0; border-radius: 16px 16px 0 0; max-height: 92dvh; } }
+  .d-photo { width: 100%; max-height: 46vh; object-fit: cover; display: block; background: var(--chip); }
+  .d-body { padding: 16px 18px 22px; }
+  .d-body h2 { margin: 0 0 2px; font-size: 22px; }
+  .d-body h3 { margin: 18px 0 6px; font-size: 14px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .d-body p { margin: 0 0 6px; }
+  .d-body ul { margin: 0; padding-left: 18px; }
+  .actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .btn { flex: 1; min-width: 140px; text-align: center; text-decoration: none; border: none; border-radius: 10px;
+    padding: 11px 14px; font: inherit; font-weight: 600; cursor: pointer; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-ghost { background: var(--chip); color: var(--ink); }
+  .msg { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; white-space: pre-wrap; }
+  .close { position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; border-radius: 50%; border: none;
+    background: rgba(0,0,0,.6); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div>
+      <h1>Hilux Sniper</h1>
+      <div class="sub" id="sub">Loading…</div>
+    </div>
+    <div class="updated" id="updated"></div>
+  </div>
+  <nav class="tabs" id="tabs" aria-label="Filter listings"></nav>
+  <div class="tools">
+    <input id="q" type="search" placeholder="Search title, suburb, notes…" aria-label="Search listings">
+    <select id="sort" aria-label="Sort">
+      <option value="new">Newest</option>
+      <option value="price">Cheapest</option>
+      <option value="score">Best deal</option>
+      <option value="km">Lowest km</option>
+      <option value="year">Newest year</option>
+    </select>
+  </div>
+</header>
+<main>
+  <p class="rules" id="rules"></p>
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty" hidden></div>
+</main>
+
+<dialog id="dlg" aria-label="Listing details">
+  <div style="position:relative">
+    <img class="d-photo" id="d-photo" alt="">
+    <button class="close" id="d-close" aria-label="Close">×</button>
+  </div>
+  <div class="d-body" id="d-body"></div>
+</dialog>
+
+<script>
+const TABS = [
+  { key: "deals",    label: "Deals",        test: l => l.category === "alert" },
+  { key: "matches",  label: "All matches",  test: l => l.category === "alert" || l.category === "match" },
+  { key: "checking", label: "Not checked yet", test: l => l.category === "unchecked" },
+  { key: "rejected", label: "Not a match",  test: l => l.category === "rejected" || l.category === "filtered" },
+  { key: "gone",     label: "Sold / removed", test: l => l.category === "gone" },
+  { key: "all",      label: "Everything",   test: () => true },
+];
+let DATA = null, tab = "matches";
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const money = n => n == null ? "—" : "$" + Number(n).toLocaleString("en-AU");
+const km = n => n ? Number(n).toLocaleString("en-AU") + " km" : null;
+
+function ago(iso) {
+  if (!iso) return "";
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (isNaN(s)) return "";
+  if (s < 90) return "just now";
+  if (s < 3600) return Math.round(s / 60) + " min ago";
+  if (s < 86400) return Math.round(s / 3600) + " h ago";
+  return Math.round(s / 86400) + " d ago";
+}
+
+function variantChip(l) {
+  const a = l.ai || {};
+  if (!a.variant) return null;
+  if (a.variant === "4WD") return el("span", "chip c-good", "4x4 ✓");
+  if (a.variant === "2WD") return el("span", "chip c-bad", "2WD");
+  return el("span", "chip c-warn", "4x4? ask seller");
+}
+
+function scoreClass(s) { return s >= 8 ? "c-good" : s >= 6 ? "" : "c-warn"; }
+
+function card(l) {
+  const a = l.ai || {};
+  const b = el("button", "card");
+  b.type = "button";
+  b.addEventListener("click", () => openDetail(l));
+
+  const ph = el("div", "ph");
+  if (l.photo) {
+    const img = el("img"); img.loading = "lazy"; img.alt = l.title || ""; img.referrerPolicy = "no-referrer";
+    img.src = l.photo;
+    img.onerror = () => { img.remove(); ph.appendChild(el("div", "none", "Photo expired — open the ad")); };
+    ph.appendChild(img);
+  } else ph.appendChild(el("div", "none", "No photo"));
+  if (l.category === "alert") ph.appendChild(el("span", "badge b-alert", "Sent to you"));
+  if (l.category === "gone") ph.appendChild(el("span", "badge b-gone", "Sold / removed"));
+  if (a.deal_score) ph.appendChild(el("span", "score", a.deal_score + "/10"));
+  b.appendChild(ph);
+
+  const body = el("div", "body");
+  const price = el("div", "price", money(l.price));
+  if (a.estimated_fair_price) price.appendChild(el("small", null, "fair ~" + money(a.estimated_fair_price)));
+  body.appendChild(price);
+  body.appendChild(el("div", "title", l.title || "Untitled"));
+  const facts = [a.year, km(a.odometer_km), a.transmission && a.transmission !== "unknown" ? a.transmission : null].filter(Boolean).join(" · ");
+  if (facts) body.appendChild(el("div", "meta", facts));
+  body.appendChild(el("div", "meta", [l.location, ago(l.created || l.first_seen)].filter(Boolean).join(" · ")));
+
+  const chips = el("div", "chips");
+  const vc = variantChip(l); if (vc) chips.appendChild(vc);
+  if (a.red_flags && a.red_flags.length) chips.appendChild(el("span", "chip", "⚠ " + a.red_flags.length + " to check"));
+  if (a.scam_risk && a.scam_risk !== "low") chips.appendChild(el("span", "chip c-bad", "scam risk: " + a.scam_risk));
+  if (chips.childNodes.length) body.appendChild(chips);
+
+  if (l.category === "rejected" || l.category === "filtered") {
+    body.appendChild(el("div", "why", a.mismatch_reason || l.reason || ""));
+  } else if (l.category === "unchecked") {
+    body.appendChild(el("div", "why", "Waiting for the AI to check it."));
+  } else if (l.category === "match" && l.reason) {
+    body.appendChild(el("div", "why", "Not alerted: " + l.reason));
+  }
+  b.appendChild(body);
+  return b;
+}
+
+function openDetail(l) {
+  const a = l.ai || {};
+  const d = $("dlg"), body = $("d-body"), img = $("d-photo");
+  body.replaceChildren();
+  if (l.photo) { img.hidden = false; img.src = l.photo; img.onerror = () => { img.hidden = true; }; }
+  else img.hidden = true;
+
+  body.appendChild(el("h2", null, money(l.price)));
+  body.appendChild(el("p", null, l.title || ""));
+  const facts = [a.year, km(a.odometer_km), a.transmission !== "unknown" ? a.transmission : null, l.location].filter(Boolean).join(" · ");
+  if (facts) body.appendChild(el("p", "meta", facts));
+
+  const chips = el("div", "chips");
+  const vc = variantChip(l); if (vc) chips.appendChild(vc);
+  if (a.deal_score) chips.appendChild(el("span", "chip " + scoreClass(a.deal_score), "Deal score " + a.deal_score + "/10"));
+  if (a.estimated_fair_price) chips.appendChild(el("span", "chip", "AI fair price ~" + money(a.estimated_fair_price)));
+  if (chips.childNodes.length) body.appendChild(chips);
+
+  const actions = el("div", "actions");
+  const open = el("a", "btn btn-primary", "Open on Facebook"); open.href = l.url; open.target = "_blank"; open.rel = "noopener";
+  actions.appendChild(open);
+  if (a.seller_message) {
+    const copy = el("button", "btn btn-ghost", "Copy message");
+    copy.type = "button";
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(a.seller_message); copy.textContent = "Copied ✓"; }
+      catch { copy.textContent = "Select it below"; }
+    };
+    actions.appendChild(copy);
+  }
+  body.appendChild(actions);
+
+  const section = (title, content) => {
+    if (!content || (Array.isArray(content) && !content.length)) return;
+    body.appendChild(el("h3", null, title));
+    if (Array.isArray(content)) { const ul = el("ul"); content.forEach(c => ul.appendChild(el("li", null, c))); body.appendChild(ul); }
+    else body.appendChild(el("p", null, content));
+  };
+  if (l.category === "rejected" || l.category === "filtered") section("Why it's not a match", a.mismatch_reason || l.reason);
+  if (l.category === "match" && l.reason) section("Why you weren't alerted", l.reason);
+  section("2WD or 4x4?", a.variant_evidence);
+  section("Is it a good deal?", a.deal_reasoning);
+  section("Things to check", a.red_flags);
+  section("Condition", a.condition_notes);
+  if (a.seller_message) { body.appendChild(el("h3", null, "Message for the seller")); body.appendChild(el("div", "msg", a.seller_message)); }
+  body.appendChild(el("p", "meta", "First seen " + ago(l.first_seen) + (l.alerted_at ? " · sent to Telegram " + ago(l.alerted_at) : "")));
+  d.showModal();
+}
+$("d-close").onclick = () => $("dlg").close();
+$("dlg").addEventListener("click", e => { if (e.target === $("dlg")) $("dlg").close(); });
+
+function render() {
+  if (!DATA) return;
+  const current = DATA.listings.filter(l => l.search === DATA.current_search);
+  $("tabs").replaceChildren(...TABS.map(t => {
+    const b = el("button", "tab", t.label);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(t.key === tab));
+    b.appendChild(el("span", "n", String(current.filter(t.test).length)));
+    b.onclick = () => { tab = t.key; render(); };
+    return b;
+  }));
+  const q = $("q").value.trim().toLowerCase();
+  const t = TABS.find(x => x.key === tab);
+  let rows = current.filter(t.test);
+  if (q) rows = rows.filter(l => JSON.stringify([l.title, l.location, l.ai]).toLowerCase().includes(q));
+  const s = $("sort").value, big = 1e12;
+  const key = {
+    new: l => -new Date(l.created || l.first_seen).getTime(),
+    price: l => l.price ?? big,
+    score: l => -((l.ai && l.ai.deal_score) || 0),
+    km: l => (l.ai && l.ai.odometer_km) || big,
+    year: l => -((l.ai && l.ai.year) || 0),
+  }[s];
+  rows.sort((x, y) => key(x) - key(y));
+  $("grid").replaceChildren(...rows.map(card));
+  const empty = $("empty");
+  empty.hidden = rows.length > 0;
+  empty.textContent = tab === "deals" ? "No deals yet. New ones show up here and on Telegram." : "Nothing here yet.";
+}
+
+async function load() {
+  try {
+    const r = await fetch("listings.json?t=" + Date.now(), { cache: "no-store" });
+    DATA = await r.json();
+  } catch (e) { $("sub").textContent = "Couldn't load listings. Pull to refresh."; return; }
+  const s = DATA.searches.find(x => x.name === DATA.current_search) || DATA.searches[0] || {};
+  $("sub").textContent = `${s.name || ""} · within ${s.radius_km || "?"} km of ${DATA.region.split(",")[0]}`;
+  $("updated").textContent = "Updated " + ago(DATA.updated);
+  const rules = s.rules || {};
+  const parts = Object.entries(rules).map(([k, v]) =>
+    `${k === "unknown" ? "unclear 2WD/4x4" : k} up to ${money(v.max_price)} at ${v.min_deal_score}/10+`);
+  $("rules").textContent = `Searching ${money(s.min_price)}–${money(s.max_price)}. Alerts: ${parts.join("; ")}.`;
+  render();
+}
+$("q").addEventListener("input", render);
+$("sort").addEventListener("change", render);
+load();
+setInterval(load, 5 * 60 * 1000);
+</script>
+</body>
+</html>
