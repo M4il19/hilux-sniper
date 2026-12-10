@@ -546,7 +546,7 @@ def screen_listing(cfg: dict, search: dict, listing: dict) -> tuple[bool, str, d
     photos = download_photos([listing["photo"]], 1) if listing.get("photo") else []
     if not photos:
         return True, "no photo to pre-check", {}
-    system = f"""You do a quick first-pass filter of Facebook Marketplace ads for one buyer in {g.get('region_name', 'their area')}.
+    system = f"""You do a quick first-pass filter of Facebook Marketplace ads for one buyer in {search.get('region_name') or g.get('region_name', 'their area')}.
 You see only the ad's title, asking price and first photo.
 
 === BUYER'S BRIEF ===
@@ -577,7 +577,7 @@ def assess_listing(cfg: dict, search: dict, listing: dict, item: dict, comparabl
                              ([listing["photo"]] if listing.get("photo") else []),
                              int(g.get("max_photos", 10)))
 
-    system = f"""You are an expert used-goods and used-vehicle buyer's agent working for one buyer in {g.get('region_name', 'their area')}.
+    system = f"""You are an expert used-goods and used-vehicle buyer's agent working for one buyer in {search.get('region_name') or g.get('region_name', 'their area')}.
 You are shown a Facebook Marketplace listing: its text and its photos (numbered in order).
 Judge it strictly against the buyer's brief. Be evidence-based: say what you actually see or read.
 Never decide the variant from one weak cue; if the photos and text don't show it clearly, answer "unknown".
@@ -1030,6 +1030,7 @@ def export_site(cfg: dict, db, outdir: Path) -> int:
         "updated": local_now(cfg).isoformat(timespec="seconds"),
         "region": cfg["general"].get("region_name", ""),
         "searches": [{"name": x["name"], "radius_km": x.get("radius_km"),
+                      "region": (x.get("region_name") or "").split(";")[0],
                       "min_price": x.get("min_price"), "max_price": x.get("max_price"),
                       "rules": x.get("rules", {})} for x in cfg["searches"]],
         "current_search": s["name"],
