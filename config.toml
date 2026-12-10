@@ -147,85 +147,88 @@ min_deal_score = 5
 
 
 # =========================================================================
-#  Search 2: Mercedes-Benz E280 CDI / E320 CDI (W211), around Perth
+#  Search 2: Mercedes E320 CDI / S320 CDI with the OM648 straight-six, around Perth
 # =========================================================================
 [[searches]]
-name = "Mercedes E280/E320 CDI"
+name = "Mercedes E320/S320 CDI straight-six"
 
 query = "mercedes e320 cdi"
-extra_queries = ["mercedes e280 cdi", "e320 cdi", "e280 cdi", "mercedes e class diesel", "mercedes benz e class wagon"]
+extra_queries = ["mercedes s320 cdi", "s320 cdi", "e320 cdi", "e320 cdi wagon",
+                 "mercedes e class diesel", "mercedes s class diesel", "w211 e320", "w220 s320"]
 extra_every_runs = 3
 lat = -31.9523
 lng = 115.8613
 radius_km = 200
-min_price = 3000
+min_price = 2000
 max_price = 20000
 sort_by = "creation_time_descend"
 pages = 1
 first_run_pages = 3
 
-title_must_include_any = ["mercedes", "benz", "e320", "e280", "e 320", "e 280", "e-class", "e class"]
+title_must_include_any = ["mercedes", "benz", "e320", "e 320", "s320", "s 320",
+                          "e-class", "e class", "s-class", "s class"]
 title_exclude = [
   "wrecking", "wrecked", "parts only", "for parts", "wanted", "wtb",
-  "ml320", "ml 320", "ml280", "ml 280", "ml350", "gl320", "r320", "cls",
+  "e280", "e 280", "ml320", "ml 320", "ml280", "ml350", "gl320", "r320", "cls",
   "sprinter", "vito", "valente", "viano", "slk", "clk",
   "c200", "c220", "c250", "c280", "c300", "e200", "e220", "e240", "e250", "e270",
-  "e350", "e500", "e55", "e63", "s320", "s350",
+  "e350", "e500", "e55", "e63", "s350", "s500", "s430", "s55", "s600",
 ]
-year_min = 2005
-year_max = 2011
+year_min = 2002
+year_max = 2006
 recheck_on_price_drop_pct = 8
 
 brief = """
-The buyer wants a Mercedes-Benz E-Class W211 (sedan) or S211 (wagon/estate) with a
-diesel E280 CDI or E320 CDI, built roughly 2005-2011.
+The buyer wants a Mercedes-Benz with the OM648 3.2 litre STRAIGHT-SIX diesel. Only two cars had it:
+1. E320 CDI, W211 sedan or S211 wagon, roughly 2003-2005 (some early 2006).
+2. S320 CDI, W220 S-Class (incl. long-wheelbase S320 CDI L), 2002-2005.
 
 Must match:
-- E280 CDI or E320 CDI DIESEL only. The badge on the boot lid reads "E 280 CDI" or "E 320 CDI".
-  REJECT the PETROL E280 and E320 (badge has no "CDI"; fuel type petrol/gasoline).
-  REJECT other E-Class engines: E200, E220 CDI, E240, E250 CDI, E270 CDI, E300, E350, E500, E55/E63 AMG.
-  REJECT other Mercedes models with "320 CDI"/"280 CDI": ML, GL, R-Class, CLS, S-Class, Sprinter, Vito, Viano.
-- W211/S211 generation (2002-2009 body; facelift from mid-2006 has clear-lens tail lights and
-  a revised grille/bumper). The later W212 E-Class (2009 on, angular "four-eye" headlights)
-  was not sold as E280/E320 CDI here: reject unless the ad clearly says E280/E320 CDI.
-- Sedan or wagon both OK. Any colour, any trim (Classic, Elegance, Avantgarde).
-- If the API lists the fuel type as gasoline/petrol, reject.
+- Diesel "320 CDI" with the 3.2 (3222cc) inline-six. Evidence: "3.2", "3222cc", "inline 6",
+  "straight six", "OM648", a pre-facelift W211 (2003-2005) or a W220 S-Class.
+- REJECT the V6 diesel (OM642, 3.0 / 2987cc): ALL E280 CDIs, facelift W211 E320 CDIs
+  (2006-2009, clear-lens tail lights, revised bumpers), and the W221 S320 CDI (2006 on).
+- REJECT petrol E320 / S320 (badge without "CDI", fuel type petrol/gasoline).
+- Early W220 S320 CDIs (2000-2001, many 2002) have the OLDER OM613 straight-six, which the
+  buyer does NOT want. Reject a clearly 2000-2001 S320 CDI. For a 2002 S320 CDI, set
+  matches_target true, variant "unknown", and have the seller message ask for the engine
+  code / build month (OM648 arrived with the 2002-2003 S-Class update).
+- REJECT other models: ML/GL/R/CLS/CLK 320 CDI, Sprinter, Vito, etc.
+- Sedan or wagon, any trim, any colour.
 - Reject "wanted" ads, wrecks, parts-only, written-off/repairable write-off vehicles.
-- If the engine isn't clear but everything else fits, set matches_target true, variant
-  "unknown", and say so in red_flags.
+- If you can't confirm the engine but everything else fits, set matches_target true,
+  variant "unknown", and have the seller message ask for the engine size / build date.
 """
 
-variants = ["E320 CDI", "E280 CDI"]
+variants = ["E320 CDI", "S320 CDI"]
 
 variant_guide = """
-Telling the variants apart:
-- Boot lid badge: "E 320 CDI" or "E 280 CDI" (photos of the rear). Strongest evidence.
-- Ad text / title / API fields: "E320 CDI", "E280 CDI", "320CDI", "280CDI", "3.0 V6 diesel".
-- Fuel type field = diesel supports either CDI. Petrol/gasoline = not a match.
-- From mid-2005 both use the same 3.0 V6 diesel (OM642); the E280 CDI is the lower-power tune.
-  Early 2005 E320 CDI may be the 3.2 inline-6 (OM648): still an E320 CDI match.
-- Badge-delete cars or ads with no engine info: answer "unknown" so the buyer can ask.
+- E320 CDI = W211/S211 E-Class body. S320 CDI = W220 S-Class body (bigger, longer, different lights).
+- Straight-six vs V6: engine size 3.2/3222cc = straight-six OM648 (wanted); 3.0/2987cc = V6 OM642 (reject).
+  In engine-bay photos the OM648 is a long inline engine filling the bay front to back;
+  the OM642 V6 is short and compact with a centre-mounted cover.
+- Facelift W211 (mid-2006 on, usually V6): clear/white indicator lenses in the tail lights,
+  revised front bumper and grille. Pre-facelift: red/amber tail-light lenses.
+- If none of this is visible or stated, answer "unknown".
 """
 
 deal_context = """
-No verified local price guide yet: lean on the "similar listings seen recently" list as it
-fills up, and on general knowledge of Australian private-sale prices for 2005-2009 W211 diesels.
-High kms are normal for these; full service history matters a lot.
-Known issues worth flagging when not addressed in the ad:
-- OM642 V6 diesel: oil cooler seal leaks (oil in the engine V), intake manifold / swirl flap
-  problems, injector seal leaks.
-- 7G-Tronic gearbox: conductor plate / valve body faults (limp mode, harsh shifts).
-- 2005-2006 pre-facelift cars: SBC electro-hydraulic brake system (pump failure, warning lights).
-- Air suspension (Airmatic) on some cars and self-levelling rear on wagons: sagging, compressor faults.
-Ask about service history and whether these have been done.
+No verified local price guide yet: lean on the "similar listings seen recently" list, and on
+general knowledge of Australian private-sale prices for 2003-2005 W211 and W220 diesels.
+These are old luxury cars: high kms are normal, full service history matters a lot.
+Things to flag if the ad doesn't address them:
+- OM648: injector seal leaks ("black death" carbon build-up), glow plugs, intercooler/boost hoses, EGR.
+- 2003-2006 W211: SBC electro-hydraulic brake system (pump failure / warning lights) and recall status.
+- W220 S-Class and some W211s: Airmatic air suspension (sagging, compressor/strut faults),
+  COMAND and electrical gremlins.
+- 5-speed auto (722.6) is generally robust; ask about fluid changes.
 """
 
-# --- When to alert you ---
 [searches.rules."E320 CDI"]
 max_price = 15000
 min_deal_score = 5
 
-[searches.rules."E280 CDI"]
+[searches.rules."S320 CDI"]
 max_price = 15000
 min_deal_score = 5
 
