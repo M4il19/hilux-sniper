@@ -308,10 +308,10 @@ async function load() {
     DATA = await r.json();
   } catch (e) { $("sub").textContent = "Couldn't load listings. Pull to refresh."; return; }
   if (!DATA.searches.some(x => x.name === which)) which = (DATA.searches[0] || {}).name;
-  $("which").replaceChildren(...DATA.searches.map(x => { const o = el("option", null, x.name); o.value = x.name; o.selected = x.name === which; return o; }));
+  $("which").replaceChildren(...DATA.searches.map(x => { const o = el("option", null, x.label || x.name); o.value = x.name; o.selected = x.name === which; return o; }));
   $("which").hidden = DATA.searches.length < 2;
   const s = curSearch();
-  $("sub").textContent = `${DATA.searches.length < 2 ? s.name + " · " : ""}${s.region ? s.region + " · searching " + (s.radius_km || "?") + " km around a centre point" : "within " + (s.radius_km || "?") + " km of " + DATA.region.split(",")[0]}`;
+  $("sub").textContent = `${DATA.searches.length < 2 ? (s.label || s.name) + " · " : ""}${s.region ? s.region + " · searching " + (s.radius_km || "?") + " km around a centre point" : "within " + (s.radius_km || "?") + " km of " + DATA.region.split(",")[0]}`;
   $("updated").textContent = "Updated " + ago(DATA.updated);
   const rules = s.rules || {};
   const parts = Object.entries(rules).map(([k, v]) =>
