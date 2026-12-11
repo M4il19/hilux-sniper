@@ -67,8 +67,14 @@ title_exclude = [
   "canopy only", "tray only", "tub only", "rims only", "wheels only",
   "engine only", "gearbox only", "die cast", "diecast", "n80",
 ]
+# Dropped without an AI check when the title has ALL the words in a group:
+title_exclude_all_of = [
+  ["4x4", "dual cab"], ["4wd", "dual cab"], ["4x4", "double cab"], ["4wd", "double cab"],
+  ["4x4", "extra cab"], ["4x4", "xtra cab"], ["4x4", "d/cab"], ["4x4", "dualcab"],
+]
 year_min = 2006
 year_max = 2015
+allowed_cabs = { "4WD" = ["single"] }   # 4x4s must be single cab (2WD can be any cab)
 recheck_on_price_drop_pct = 8   # re-check a listing if its price drops by 8%+
 
 # --- What the AI is looking for ---
@@ -94,9 +100,18 @@ Must match (both kinds):
   otherwise-matching ad is OK: set matches_target true and mention it in red_flags.
 - Any trim (Workmate, SR, SR5), any transmission, tray or tub.
 - Reject "wanted" ads, wrecks, parts-only, written-off/repairable write-off vehicles.
-- If you can't tell 2WD from 4x4 and the cab is single cab, set variant "unknown".
-  If you can't tell 2WD from 4x4 and it's a dual/extra cab, it only matches if it turns out
-  to be 2WD: set variant "unknown" and say so in red_flags so the seller can be asked.
+- Always fill cab_style (single / extra / dual).
+- Deciding 2WD vs 4x4: look hard before answering "unknown". Use every photo and all text:
+  * 4x4 text: "4x4", "4WD", "low range", "high/low range", "diff lock", "dual range", "KUN26".
+  * 2WD text: "2WD", "4x2", "Hi-Rider", "prerunner", "KUN16".
+  * Interior: a second short transfer lever beside the gear stick = 4x4.
+  * Underneath/front: a front differential or CV drive shafts behind the front bumper or
+    wheels = 4x4.
+  If the evidence leans one way, choose it with "medium" confidence rather than "unknown".
+  A dual/extra cab you judge to be 4x4 does NOT match (matches_target false).
+- Use "unknown" only when there really is nothing to go on. For a dual/extra cab that is
+  "unknown", say in red_flags that it only suits the buyer if it's 2WD, and have the seller
+  message ask "Is it 2WD or 4x4?".
 """
 
 variants = ["2WD", "4WD"]
@@ -152,6 +167,12 @@ min_deal_score = 5
 [searches.rules.unknown]
 max_price = 20000
 min_deal_score = 5
+
+# Dual/extra cab where 2WD vs 4x4 is unclear: only a match if it's 2WD, so use the 2WD
+# budget and only alert on a great deal (it still shows on the web page otherwise).
+[searches.rules.unknown_multicab]
+max_price = 12000
+min_deal_score = 7
 
 
 # =========================================================================

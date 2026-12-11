@@ -380,6 +380,9 @@ def prefilter(listing: dict, search: dict) -> tuple[bool, str]:
     for bad in search.get("title_exclude", []):
         if bad.lower() in title:
             return False, f"title contains '{bad}'"
+    for combo in search.get("title_exclude_all_of", []):
+        if all(w.lower() in title for w in combo):
+            return False, "title says " + " + ".join(combo)
     price = listing.get("price")
     if price is not None:
         if search.get("min_price") and price < search["min_price"]:
@@ -451,6 +454,9 @@ def build_tool(variants: list[str]) -> dict:
                                      "description": "What you saw/read that decides the variant, "
                                                     "citing photo numbers, e.g. 'Photo 4: no "
                                                     "transfer lever beside gear stick'."},
+                "cab_style": {"type": "string",
+                              "enum": ["single", "extra", "dual", "not applicable", "unknown"],
+                              "description": "Ute/pickup cab style if relevant; 'not applicable' for cars."},
                 "year": {"type": ["integer", "null"]},
                 "odometer_km": {"type": ["integer", "null"]},
                 "transmission": {"type": "string", "enum": ["manual", "automatic", "unknown"]},
@@ -630,8 +636,15 @@ def decide(assessment: dict, listing: dict, search: dict) -> tuple[bool, str]:
     rules = search.get("rules", {})
     variant = assessment.get("variant", "unknown")
     rule = rules.get(variant)
+    if (variant == "unknown" and assessment.get("cab_style") in ("extra", "dual")
+            and "unknown_multicab" in rules):
+        rule = rules["unknown_multicab"]  # only a match if it turns out 2WD
     if rule is None:
         return False, f"variant {variant} not wanted"
+    allowed_cabs = search.get("allowed_cabs", {}).get(variant)
+    if allowed_cabs and assessment.get("cab_style") not in (None, "unknown", "not applicable") \
+            and assessment.get("cab_style") not in allowed_cabs:
+        return False, f"{variant} {assessment.get('cab_style')} cab not wanted"
     price = listing.get("price")
     if price is not None and rule.get("max_price") and price > rule["max_price"]:
         return False, f"{variant} over max price ${rule['max_price']:,}"
