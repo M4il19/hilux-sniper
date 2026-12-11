@@ -687,7 +687,7 @@ def format_alert(listing: dict, a: dict, search: dict) -> tuple[str, str]:
     ] if x)
     flags = a.get("red_flags") or []
     lines = [
-        f"🚨 <b>{esc(search['name'])}</b> · <b>{deal_verdict(a.get('deal_score'))}</b> ({a.get('deal_score')}/10)",
+        f"🚨 <b>{esc(search.get('label') or search['name'])}</b> · <b>{deal_verdict(a.get('deal_score'))}</b> ({a.get('deal_score')}/10)",
         f"<b>{esc(listing.get('title'))}</b>",
         f"🔗 <a href=\"{esc(listing.get('url'))}\">Open the ad on Facebook</a>",
         f"💰 {price}{fair}",
@@ -749,6 +749,28 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
     today = now_local.strftime("%Y-%m-%d")
     now = now_local.isoformat(timespec="seconds")
     stats = {"new": 0, "filtered": 0, "queued": 0, "assessed": 0, "alerts": 0, "errors": 0}
+
+    # 0) One-time re-check after a search's rules were widened (config: requeue_token)
+    for search in cfg["searches"]:
+        token = search.get("requeue_token")
+        key = f"requeue:{search['name']}"
+        if token and meta_get(db, key) != token:
+            n = 0
+            for r in db.execute("SELECT * FROM listings WHERE search=? AND status IN ('assessed','filtered')",
+                                (search["name"],)).fetchall():
+                if r["status"] == "assessed":
+                    a = json.loads(r["assessment"]) if r["assessment"] else {}
+                    if a.get("matches_target"):
+                        continue
+                else:
+                    ok, _ = prefilter({"title": r["title"], "price": r["price"]}, search)
+                    if not ok:
+                        continue
+                db.execute("UPDATE listings SET status='pending', attempts=0, reason='re-check: rules widened' "
+                           "WHERE id=? AND search=?", (r["id"], r["search"]))
+                n += 1
+            meta_set(db, key, token)
+            log(f"Re-queued {n} listings for '{search['name']}' after rule change")
 
     # 1) Find new listings
     for search in cfg["searches"]:
@@ -1029,7 +1051,7 @@ def export_site(cfg: dict, db, outdir: Path) -> int:
     payload = {
         "updated": local_now(cfg).isoformat(timespec="seconds"),
         "region": cfg["general"].get("region_name", ""),
-        "searches": [{"name": x["name"], "radius_km": x.get("radius_km"),
+        "searches": [{"name": x["name"], "label": x.get("label") or x["name"], "radius_km": x.get("radius_km"),
                       "region": (x.get("region_name") or "").split(";")[0],
                       "min_price": x.get("min_price"), "max_price": x.get("max_price"),
                       "rules": x.get("rules", {})} for x in cfg["searches"]],

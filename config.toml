@@ -36,16 +36,19 @@ price_per_scrape_credit = 0.0019
 
 
 # =========================================================================
-#  Search 1: N70 Hilux single cab 4x4, 3.0 1KD turbo-diesel, around Perth
+#  Search 1: N70 Hilux 3.0 1KD: single cab 4x4 or any-cab 2WD, around Perth
 # =========================================================================
 [[searches]]
-name = "N70 Hilux single cab 4x4"
+name = "N70 Hilux single cab 4x4"   # internal key: keep as is
+label = "N70 Hilux 3.0 (4x4 single cab / 2WD any cab)"
+requeue_token = "2wd-added-2026-12-11"
 
 # --- What to search Facebook Marketplace for ---
 query = "hilux"           # checked every run, newest first
 # Extra phrases: one is added to each run in rotation (all of them on a catch-up run).
 # Catches ads whose titles don't match the plain search well.
-extra_queries = ["hilux single cab", "hilux cab chassis 4x4", "hilux sr 4x4", "hilux tray 4x4", "kun26"]
+extra_queries = ["hilux single cab", "hilux cab chassis 4x4", "hilux sr 4x4", "hilux tray 4x4", "kun26",
+                 "hilux 2wd", "hilux hi-rider", "hilux 4x2 diesel", "kun16"]
 extra_every_runs = 3      # add an extra phrase every 3rd run (each search = 1 credit)
 lat = -31.9523          # Perth CBD
 lng = 115.8613
@@ -63,8 +66,6 @@ title_exclude = [
   "wrecking", "wrecked", "parts only", "for parts", "wanted", "wtb",
   "canopy only", "tray only", "tub only", "rims only", "wheels only",
   "engine only", "gearbox only", "die cast", "diecast", "n80",
-  "dual cab", "dualcab", "double cab", "d/cab", "extra cab", "xtra cab", "x-tra cab",
-  "4x2", "2wd", "hi-rider", "hi rider",
 ]
 year_min = 2006
 year_max = 2015
@@ -72,26 +73,30 @@ recheck_on_price_drop_pct = 8   # re-check a listing if its price drops by 8%+
 
 # --- What the AI is looking for ---
 brief = """
-The buyer wants a 7th-generation (N70) Toyota Hilux SINGLE CAB 4x4, built 2006-2015,
-with the 1KD-FTV 3.0 litre turbo-diesel engine (badged D-4D / 3.0 TD).
+The buyer wants a 7th-generation (N70) Toyota Hilux, built 2006-2015, with the 1KD-FTV
+3.0 litre turbo-diesel engine (badged D-4D / 3.0 TD). Two kinds are wanted:
 
-Must match:
-- SINGLE CAB only: two doors and one row of seats, usually a cab-chassis with a tray
-  (sometimes a well-side tub). REJECT dual/double cab (four full-size doors, two rows of
-  seats) and extra cab / Xtra Cab (small rear-hinged doors behind the front doors, a
-  longer cab with a small space behind the seats). Cab style is easy to see in a side or
-  rear-three-quarter photo: count the doors and look at the cab length.
-- 4x4 only (KUN26R). A clearly 2WD vehicle does not match (set matches_target false).
+A) 4x4 (KUN26R): SINGLE CAB ONLY - two doors, one row of seats, usually a cab-chassis tray
+   (sometimes a tub). A dual cab or extra cab 4x4 does NOT match (set matches_target false).
+B) 2WD (KUN16R, incl. the high-ride "Hi-Rider"): ANY cab style (single, extra or dual cab).
+
+Cab style is easy to see in a side or rear-three-quarter photo: count the doors and look at
+the cab length. Extra cab / Xtra Cab = small rear-hinged doors behind the front doors.
+
+Must match (both kinds):
 - N70 generation only. NOT the 2015-on N80 model (very different, angular styling).
 - 3.0 turbo-diesel 1KD only. NOT the 2.5 diesel (2KD), 2.7 petrol (2TR) or 4.0 V6 petrol (1GR).
-  Good engine evidence: "3.0", "3L", "1KD", "D-4D 3.0", or chassis code KUN26R.
-  KUN25 = 2.5 diesel (reject). TGN = 2.7 petrol (reject). GGN = 4.0 V6 (reject).
+  Good engine evidence: "3.0", "3L", "1KD", "D-4D 3.0", or chassis codes KUN16R / KUN26R.
+  KUN15/KUN25 = 2.5 diesel (reject). TGN = 2.7 petrol (reject). GGN = 4.0 V6 (reject).
   If the API lists the fuel type as gasoline/petrol, reject.
   If the engine isn't stated, use the photos (bonnet scoop + diesel badging suggest a
   turbo-diesel but don't separate the 2.5 from the 3.0). Unstated engine on an
   otherwise-matching ad is OK: set matches_target true and mention it in red_flags.
 - Any trim (Workmate, SR, SR5), any transmission, tray or tub.
 - Reject "wanted" ads, wrecks, parts-only, written-off/repairable write-off vehicles.
+- If you can't tell 2WD from 4x4 and the cab is single cab, set variant "unknown".
+  If you can't tell 2WD from 4x4 and it's a dual/extra cab, it only matches if it turns out
+  to be 2WD: set variant "unknown" and say so in red_flags so the seller can be asked.
 """
 
 variants = ["2WD", "4WD"]
@@ -135,7 +140,10 @@ Use the "similar listings seen recently" list as the strongest local price guide
 
 # --- When to alert you ---
 # deal_score is the AI's 1-10 rating: 5 = fair market price, 8+ = clearly cheap.
-# No 2WD rule = 2WDs are never alerted.
+[searches.rules.2WD]
+max_price = 12000
+min_deal_score = 5
+
 [searches.rules.4WD]
 max_price = 20000
 min_deal_score = 5
@@ -229,6 +237,81 @@ max_price = 15000
 min_deal_score = 5
 
 [searches.rules."S320 CDI"]
+max_price = 15000
+min_deal_score = 5
+
+[searches.rules.unknown]
+max_price = 15000
+min_deal_score = 6
+
+# =========================================================================
+#  Search: Mercedes E280 CDI / E320 CDI V6 (OM642), around Perth
+# =========================================================================
+[[searches]]
+name = "Mercedes E280/E320 CDI"
+
+query = "mercedes e280 cdi"
+extra_queries = ["mercedes e320 cdi", "e280 cdi", "e320 cdi", "mercedes e class diesel", "mercedes benz e class wagon"]
+extra_every_runs = 3
+lat = -31.9523
+lng = 115.8613
+radius_km = 200
+min_price = 3000
+max_price = 20000
+sort_by = "creation_time_descend"
+pages = 1
+first_run_pages = 3
+
+title_must_include_any = ["mercedes", "benz", "e320", "e280", "e 320", "e 280", "e-class", "e class"]
+title_exclude = [
+  "wrecking", "wrecked", "parts only", "for parts", "wanted", "wtb",
+  "ml320", "ml 320", "ml280", "ml 280", "ml350", "gl320", "r320", "cls",
+  "sprinter", "vito", "valente", "viano", "slk", "clk",
+  "c200", "c220", "c250", "c280", "c300", "e200", "e220", "e240", "e250", "e270",
+  "e350", "e500", "e55", "e63", "s320", "s350",
+]
+year_min = 2005
+year_max = 2011
+recheck_on_price_drop_pct = 8
+
+brief = """
+The buyer wants a Mercedes-Benz E-Class W211 (sedan) or S211 (wagon) with the 3.0 V6 diesel
+(OM642): an E280 CDI or a facelift E320 CDI, built roughly 2005-2009.
+(A separate search covers the older straight-six E320 CDI, so a 3.2 straight-six E320 CDI is
+NOT a match here: set matches_target false and say "straight-six, covered by the other search".)
+
+Must match:
+- E280 CDI or E320 CDI DIESEL with the 3.0 / 2987cc V6. Badge on the boot: "E 280 CDI" / "E 320 CDI".
+- REJECT petrol E280 / E320 (badge without "CDI"; fuel type petrol/gasoline).
+- REJECT other E-Class engines (E200, E220 CDI, E240, E250 CDI, E270 CDI, E300, E350, E500, AMG)
+  and other Mercedes models with "320 CDI"/"280 CDI" (ML, GL, R-Class, CLS, S-Class, Sprinter, Vito).
+- The later W212 E-Class (2009 on) was not sold as E280/E320 CDI here: reject unless the ad clearly says so.
+- Sedan or wagon both OK, any colour or trim.
+- Reject "wanted" ads, wrecks, parts-only, written-off/repairable write-off vehicles.
+- If the engine isn't clear but everything else fits, set matches_target true, variant "unknown".
+"""
+
+variants = ["E320 CDI", "E280 CDI"]
+
+variant_guide = """
+- Boot lid badge "E 320 CDI" or "E 280 CDI" is the strongest evidence; ad text and API fields next.
+- Both use the same 3.0 V6 (OM642); the E280 CDI is the lower-power tune.
+- 3.2 / 3222cc means the older straight-six E320 CDI (not this search). Petrol = not a match.
+- Badge-delete cars or ads with no engine info: answer "unknown".
+"""
+
+deal_context = """
+No verified local price guide yet: lean on the "similar listings seen recently" list and general
+knowledge of Australian private-sale prices for 2005-2009 W211 V6 diesels.
+Known OM642 issues to flag if not addressed: oil cooler seal leaks, intake manifold / swirl flaps,
+injector seals; 7G-Tronic conductor plate faults; Airmatic / self-levelling suspension on some cars.
+"""
+
+[searches.rules."E320 CDI"]
+max_price = 15000
+min_deal_score = 5
+
+[searches.rules."E280 CDI"]
 max_price = 15000
 min_deal_score = 5
 
