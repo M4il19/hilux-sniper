@@ -442,7 +442,8 @@ def build_tool(variants: list[str]) -> dict:
                     "type": "boolean",
                     "description": "True only if this is the item the buyer's brief describes "
                                    "(right model/generation/engine etc.). False for wanted ads, "
-                                   "parts, wrong model, or wrong engine.",
+                                   "wrong model, or wrong engine, and for parts unless the "
+                                   "brief is itself for a part.",
                 },
                 "mismatch_reason": {"type": "string",
                                     "description": "If matches_target is false or uncertain, why."},
@@ -560,7 +561,8 @@ You see only the ad's title, asking price and first photo.
 
 Answer plausible=false ONLY when what you can actually see or read clearly rules the ad out
 (for example: the photo clearly shows a dual cab when only single cabs are wanted, a clearly
-different model, a badge for a rejected engine, a wanted/parts/wrecking ad). If the photo
+different model, a badge for a rejected engine, a wanted/parts/wrecking ad - unless the brief
+itself is for a part, in which case judge the part). If the photo
 doesn't show enough, or you are at all unsure, answer plausible=true. Call screen_listing once."""
     mt, b64 = photos[0]
     content = [
@@ -788,8 +790,19 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
     # 1) Find new listings
     for search in cfg["searches"]:
         name = search["name"]
-        first_run = db.execute("SELECT 1 FROM listings WHERE search = ? LIMIT 1",
-                               (name,)).fetchone() is None
+        first_run = (meta_get(db, f"searched:{name}") is None and
+                     db.execute("SELECT 1 FROM listings WHERE search = ? LIMIT 1",
+                                (name,)).fetchone() is None)
+        every = max(1, int(search.get("run_every_runs", 1)))  # search less often to save credits
+        if every > 1 and not first_run and not backfill_pages:
+            key = f"runcount:{name}"
+            i = int(meta_get(db, key, 0))
+            meta_set(db, key, i + 1)
+            if i % every:
+                continue
+        group = search.get("dedupe_group")
+        group_names = [s["name"] for s in cfg["searches"]
+                       if group and s.get("dedupe_group") == group and s["name"] != name]
         if backfill_pages:
             pages = backfill_pages
         else:
@@ -805,11 +818,17 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
             bump_usage(db, today, searches=fetched)
             raw.extend((r, q) for r in got)
         log(f"Searched {name}: {len(raw)} results")
+        if first_run:
+            meta_set(db, f"searched:{name}", today)  # no more full first-run sweeps, even if nothing was found
 
         for r, q in raw:
             l = normalize_search_listing(r)
             if not l["id"]:
                 continue
+            if group_names and db.execute(
+                    f"SELECT 1 FROM listings WHERE id=? AND search IN ({','.join('?' * len(group_names))})",
+                    (l["id"], *group_names)).fetchone():
+                continue  # already found by another city's search in the same group
             row = db.execute("SELECT status, price, assessment FROM listings WHERE id=? AND search=?",
                              (l["id"], name)).fetchone()
             if row:
@@ -1065,6 +1084,10 @@ def export_site(cfg: dict, db, outdir: Path) -> int:
         "updated": local_now(cfg).isoformat(timespec="seconds"),
         "region": cfg["general"].get("region_name", ""),
         "searches": [{"name": x["name"], "label": x.get("label") or x["name"], "radius_km": x.get("radius_km"),
+                      "group": x.get("dedupe_group") or x["name"],
+                      "group_label": x.get("group_label") or x.get("label") or x["name"],
+                      "group_size": sum(1 for y in cfg["searches"] if x.get("dedupe_group")
+                                        and y.get("dedupe_group") == x.get("dedupe_group")) or 1,
                       "region": (x.get("region_name") or "").split(";")[0],
                       "min_price": x.get("min_price"), "max_price": x.get("max_price"),
                       "rules": x.get("rules", {})} for x in cfg["searches"]],

@@ -527,3 +527,465 @@ min_deal_score = 5
 [searches.rules.unknown]
 max_price = 18000
 min_deal_score = 6
+
+# ===================== BMW 8HP70 gearbox, Australia-wide (5 cities) =====================
+
+[[searches]]
+name = "BMW 8HP70 gearbox: Perth"
+label = "BMW 8HP70 gearbox (Australia-wide)"
+group_label = "BMW 8HP70 gearbox (Australia-wide)"
+dedupe_group = "bmw-8hp70"
+region_name = "Australia-wide; this part of the search is within 500 km of Perth; the buyer lives in Perth WA"
+lat = -31.9523
+lng = 115.8613
+
+query = "bmw gearbox"
+extra_queries = ["8hp70", "bmw transmission", "zf 8 speed", "bmw 8 speed gearbox", "750i gearbox",
+                 "550i gearbox", "535d gearbox", "x5 gearbox", "zf 8hp", "bmw auto gearbox"]
+extra_every_runs = 2
+run_every_runs = 3        # parts don't sell in minutes: search about once an hour per city to save credits
+radius_km = 500
+min_price = 200           # skips $1 / placeholder prices
+max_price = 3500
+sort_by = "creation_time_descend"
+pages = 1
+first_run_pages = 3
+
+title_must_include_any = ["8hp", "8 hp", "zf", "8 speed", "8-speed", "8spd", "gearbox", "gear box",
+                          "transmission", "auto box", "tranny", "trans "]
+title_exclude = [
+  "wanted", "wtb", "8hp45", "8hp50", "8hp51", "8hp55", "8hp75", "8hp90", "6hp", "6 speed", "6-speed",
+  "5 speed", "7 speed", "manual", "mercedes", "audi", "land rover", "range rover", "jaguar", "jeep",
+  "cherokee", "chrysler", "dodge", "ram 1500", "falcon", "territory", "holden", "commodore", "toyota",
+  "nissan", "hyundai", "kia", "mazda", "volkswagen", "porsche", "maserati", "alfa",
+  "pan gasket", "filter", "sump", "oil pan", "service kit", "mount", "cooler", "shifter",
+  "gear selector", "torque converter only", "mechatronic only", "valve body only",
+]
+year_min = 2010
+recheck_on_price_drop_pct = 10
+
+brief = """
+The buyer wants a used ZF 8HP70 8-speed automatic GEARBOX that came out of a BMW. The gearbox
+itself is the item: a gearbox for sale on its own, or a wrecker/dismantler ad clearly selling
+this gearbox, is a match. A whole car for sale is NOT a match.
+
+Must match:
+- ZF 8-speed automatic, 8HP70 (BMW part names GA8HP70Z / GA8HP70X). Strong evidence: "8HP70" in
+  the text, or the ZF ID tag on the gearbox case reading 8HP70.
+- From a BMW. In BMW the 8HP70 mostly sits behind the N63 4.4 twin-turbo V8 (750i/750Li/
+  ActiveHybrid 7, 550i, 650i, X5/X6 xDrive50i) and the stronger 3.0 diesels (some 535d, 740d,
+  X5/X6 40d), roughly 2010 onwards. Four- and six-cylinder petrols (320i/328i/335i/535i with
+  N20/N55/B48/B58 etc.) normally have the smaller 8HP45/8HP50/8HP51: reject those unless the tag
+  or text clearly says 8HP70.
+- REJECT 8HP70s from non-BMW cars (Jeep/Chrysler/Dodge/Ram "850RE/8HP70", Land Rover, Jaguar,
+  Audi), other ZF sizes (8HP45/50/51/55/75/90), 6-speed ZF (6HP), manual gearboxes.
+- REJECT wanted ads, gearbox parts only (pan, filter, torque converter, mechatronic/valve body,
+  cooler, mounts, shifters), and gearboxes sold as faulty/for rebuild unless very cheap and
+  clearly described (then flag it in red_flags).
+- If it's a BMW gearbox from a likely 8HP70 car (e.g. 750i, 550i, X5 50i, 535d) but the ad
+  doesn't confirm the model code, set matches_target true and variant "unknown", and have the
+  seller message ask for a photo of the ZF tag and which car it came from.
+- "year" = the donor car's year, "odometer_km" = the gearbox / donor car's kms if stated,
+  transmission = "automatic", cab_style = "not applicable".
+"""
+
+variants = ["RWD", "xDrive (AWD)"]
+
+variant_guide = """
+- RWD gearbox: plain tail housing ending in an output flange for the tailshaft. Donor car without
+  "xDrive" in the name (e.g. 750i, 550i, 535d sedans).
+- xDrive (AWD): has a transfer case bolted to the back (a bulky extra housing with a front
+  output on the side), or the donor car is an xDrive/X5/X6. Say whether the transfer case is included.
+- Many gearbox ads don't make this clear: answer "unknown" unless photos or text show it.
+"""
+
+deal_context = """
+Prices are Australian dollars. The buyer lives in PERTH WA: anything outside WA needs freight
+(roughly a few hundred dollars for a crated gearbox from the east coast); mention whether the ad
+offers shipping. No verified price guide: lean on the "similar listings seen recently" list.
+Things that add value / should be asked about: kms, which car it came from, whether it comes with
+the torque converter and mechatronic (built-in control unit), test video or start-up warranty from
+a wrecker, transfer case (xDrive). Flag: no kms stated, signs of water/fire damage, cut wiring
+plugs, cracked bellhousing, "unknown history". Note the mechatronic is coded to the donor car,
+so a swap may need coding or a standalone controller.
+"""
+
+[searches.rules."RWD"]
+max_price = 3000
+min_deal_score = 4
+
+[searches.rules."xDrive (AWD)"]
+max_price = 3000
+min_deal_score = 4
+
+[searches.rules.unknown]
+max_price = 3000
+min_deal_score = 4
+
+[[searches]]
+name = "BMW 8HP70 gearbox: Adelaide"
+label = "BMW 8HP70 gearbox (Australia-wide)"
+group_label = "BMW 8HP70 gearbox (Australia-wide)"
+dedupe_group = "bmw-8hp70"
+region_name = "Australia-wide; this part of the search is within 500 km of Adelaide; the buyer lives in Perth WA"
+lat = -34.9285
+lng = 138.6007
+
+query = "bmw gearbox"
+extra_queries = ["8hp70", "bmw transmission", "zf 8 speed", "bmw 8 speed gearbox", "750i gearbox",
+                 "550i gearbox", "535d gearbox", "x5 gearbox", "zf 8hp", "bmw auto gearbox"]
+extra_every_runs = 2
+run_every_runs = 3        # parts don't sell in minutes: search about once an hour per city to save credits
+radius_km = 500
+min_price = 200           # skips $1 / placeholder prices
+max_price = 3500
+sort_by = "creation_time_descend"
+pages = 1
+first_run_pages = 3
+
+title_must_include_any = ["8hp", "8 hp", "zf", "8 speed", "8-speed", "8spd", "gearbox", "gear box",
+                          "transmission", "auto box", "tranny", "trans "]
+title_exclude = [
+  "wanted", "wtb", "8hp45", "8hp50", "8hp51", "8hp55", "8hp75", "8hp90", "6hp", "6 speed", "6-speed",
+  "5 speed", "7 speed", "manual", "mercedes", "audi", "land rover", "range rover", "jaguar", "jeep",
+  "cherokee", "chrysler", "dodge", "ram 1500", "falcon", "territory", "holden", "commodore", "toyota",
+  "nissan", "hyundai", "kia", "mazda", "volkswagen", "porsche", "maserati", "alfa",
+  "pan gasket", "filter", "sump", "oil pan", "service kit", "mount", "cooler", "shifter",
+  "gear selector", "torque converter only", "mechatronic only", "valve body only",
+]
+year_min = 2010
+recheck_on_price_drop_pct = 10
+
+brief = """
+The buyer wants a used ZF 8HP70 8-speed automatic GEARBOX that came out of a BMW. The gearbox
+itself is the item: a gearbox for sale on its own, or a wrecker/dismantler ad clearly selling
+this gearbox, is a match. A whole car for sale is NOT a match.
+
+Must match:
+- ZF 8-speed automatic, 8HP70 (BMW part names GA8HP70Z / GA8HP70X). Strong evidence: "8HP70" in
+  the text, or the ZF ID tag on the gearbox case reading 8HP70.
+- From a BMW. In BMW the 8HP70 mostly sits behind the N63 4.4 twin-turbo V8 (750i/750Li/
+  ActiveHybrid 7, 550i, 650i, X5/X6 xDrive50i) and the stronger 3.0 diesels (some 535d, 740d,
+  X5/X6 40d), roughly 2010 onwards. Four- and six-cylinder petrols (320i/328i/335i/535i with
+  N20/N55/B48/B58 etc.) normally have the smaller 8HP45/8HP50/8HP51: reject those unless the tag
+  or text clearly says 8HP70.
+- REJECT 8HP70s from non-BMW cars (Jeep/Chrysler/Dodge/Ram "850RE/8HP70", Land Rover, Jaguar,
+  Audi), other ZF sizes (8HP45/50/51/55/75/90), 6-speed ZF (6HP), manual gearboxes.
+- REJECT wanted ads, gearbox parts only (pan, filter, torque converter, mechatronic/valve body,
+  cooler, mounts, shifters), and gearboxes sold as faulty/for rebuild unless very cheap and
+  clearly described (then flag it in red_flags).
+- If it's a BMW gearbox from a likely 8HP70 car (e.g. 750i, 550i, X5 50i, 535d) but the ad
+  doesn't confirm the model code, set matches_target true and variant "unknown", and have the
+  seller message ask for a photo of the ZF tag and which car it came from.
+- "year" = the donor car's year, "odometer_km" = the gearbox / donor car's kms if stated,
+  transmission = "automatic", cab_style = "not applicable".
+"""
+
+variants = ["RWD", "xDrive (AWD)"]
+
+variant_guide = """
+- RWD gearbox: plain tail housing ending in an output flange for the tailshaft. Donor car without
+  "xDrive" in the name (e.g. 750i, 550i, 535d sedans).
+- xDrive (AWD): has a transfer case bolted to the back (a bulky extra housing with a front
+  output on the side), or the donor car is an xDrive/X5/X6. Say whether the transfer case is included.
+- Many gearbox ads don't make this clear: answer "unknown" unless photos or text show it.
+"""
+
+deal_context = """
+Prices are Australian dollars. The buyer lives in PERTH WA: anything outside WA needs freight
+(roughly a few hundred dollars for a crated gearbox from the east coast); mention whether the ad
+offers shipping. No verified price guide: lean on the "similar listings seen recently" list.
+Things that add value / should be asked about: kms, which car it came from, whether it comes with
+the torque converter and mechatronic (built-in control unit), test video or start-up warranty from
+a wrecker, transfer case (xDrive). Flag: no kms stated, signs of water/fire damage, cut wiring
+plugs, cracked bellhousing, "unknown history". Note the mechatronic is coded to the donor car,
+so a swap may need coding or a standalone controller.
+"""
+
+[searches.rules."RWD"]
+max_price = 3000
+min_deal_score = 4
+
+[searches.rules."xDrive (AWD)"]
+max_price = 3000
+min_deal_score = 4
+
+[searches.rules.unknown]
+max_price = 3000
+min_deal_score = 4
+
+[[searches]]
+name = "BMW 8HP70 gearbox: Melbourne"
+label = "BMW 8HP70 gearbox (Australia-wide)"
+group_label = "BMW 8HP70 gearbox (Australia-wide)"
+dedupe_group = "bmw-8hp70"
+region_name = "Australia-wide; this part of the search is within 500 km of Melbourne; the buyer lives in Perth WA"
+lat = -37.8136
+lng = 144.9631
+
+query = "bmw gearbox"
+extra_queries = ["8hp70", "bmw transmission", "zf 8 speed", "bmw 8 speed gearbox", "750i gearbox",
+                 "550i gearbox", "535d gearbox", "x5 gearbox", "zf 8hp", "bmw auto gearbox"]
+extra_every_runs = 2
+run_every_runs = 3        # parts don't sell in minutes: search about once an hour per city to save credits
+radius_km = 500
+min_price = 200           # skips $1 / placeholder prices
+max_price = 3500
+sort_by = "creation_time_descend"
+pages = 1
+first_run_pages = 3
+
+title_must_include_any = ["8hp", "8 hp", "zf", "8 speed", "8-speed", "8spd", "gearbox", "gear box",
+                          "transmission", "auto box", "tranny", "trans "]
+title_exclude = [
+  "wanted", "wtb", "8hp45", "8hp50", "8hp51", "8hp55", "8hp75", "8hp90", "6hp", "6 speed", "6-speed",
+  "5 speed", "7 speed", "manual", "mercedes", "audi", "land rover", "range rover", "jaguar", "jeep",
+  "cherokee", "chrysler", "dodge", "ram 1500", "falcon", "territory", "holden", "commodore", "toyota",
+  "nissan", "hyundai", "kia", "mazda", "volkswagen", "porsche", "maserati", "alfa",
+  "pan gasket", "filter", "sump", "oil pan", "service kit", "mount", "cooler", "shifter",
+  "gear selector", "torque converter only", "mechatronic only", "valve body only",
+]
+year_min = 2010
+recheck_on_price_drop_pct = 10
+
+brief = """
+The buyer wants a used ZF 8HP70 8-speed automatic GEARBOX that came out of a BMW. The gearbox
+itself is the item: a gearbox for sale on its own, or a wrecker/dismantler ad clearly selling
+this gearbox, is a match. A whole car for sale is NOT a match.
+
+Must match:
+- ZF 8-speed automatic, 8HP70 (BMW part names GA8HP70Z / GA8HP70X). Strong evidence: "8HP70" in
+  the text, or the ZF ID tag on the gearbox case reading 8HP70.
+- From a BMW. In BMW the 8HP70 mostly sits behind the N63 4.4 twin-turbo V8 (750i/750Li/
+  ActiveHybrid 7, 550i, 650i, X5/X6 xDrive50i) and the stronger 3.0 diesels (some 535d, 740d,
+  X5/X6 40d), roughly 2010 onwards. Four- and six-cylinder petrols (320i/328i/335i/535i with
+  N20/N55/B48/B58 etc.) normally have the smaller 8HP45/8HP50/8HP51: reject those unless the tag
+  or text clearly says 8HP70.
+- REJECT 8HP70s from non-BMW cars (Jeep/Chrysler/Dodge/Ram "850RE/8HP70", Land Rover, Jaguar,
+  Audi), other ZF sizes (8HP45/50/51/55/75/90), 6-speed ZF (6HP), manual gearboxes.
+- REJECT wanted ads, gearbox parts only (pan, filter, torque converter, mechatronic/valve body,
+  cooler, mounts, shifters), and gearboxes sold as faulty/for rebuild unless very cheap and
+  clearly described (then flag it in red_flags).
+- If it's a BMW gearbox from a likely 8HP70 car (e.g. 750i, 550i, X5 50i, 535d) but the ad
+  doesn't confirm the model code, set matches_target true and variant "unknown", and have the
+  seller message ask for a photo of the ZF tag and which car it came from.
+- "year" = the donor car's year, "odometer_km" = the gearbox / donor car's kms if stated,
+  transmission = "automatic", cab_style = "not applicable".
+"""
+
+variants = ["RWD", "xDrive (AWD)"]
+
+variant_guide = """
+- RWD gearbox: plain tail housing ending in an output flange for the tailshaft. Donor car without
+  "xDrive" in the name (e.g. 750i, 550i, 535d sedans).
+- xDrive (AWD): has a transfer case bolted to the back (a bulky extra housing with a front
+  output on the side), or the donor car is an xDrive/X5/X6. Say whether the transfer case is included.
+- Many gearbox ads don't make this clear: answer "unknown" unless photos or text show it.
+"""
+
+deal_context = """
+Prices are Australian dollars. The buyer lives in PERTH WA: anything outside WA needs freight
+(roughly a few hundred dollars for a crated gearbox from the east coast); mention whether the ad
+offers shipping. No verified price guide: lean on the "similar listings seen recently" list.
+Things that add value / should be asked about: kms, which car it came from, whether it comes with
+the torque converter and mechatronic (built-in control unit), test video or start-up warranty from
+a wrecker, transfer case (xDrive). Flag: no kms stated, signs of water/fire damage, cut wiring
+plugs, cracked bellhousing, "unknown history". Note the mechatronic is coded to the donor car,
+so a swap may need coding or a standalone controller.
+"""
+
+[searches.rules."RWD"]
+max_price = 3000
+min_deal_score = 4
+
+[searches.rules."xDrive (AWD)"]
+max_price = 3000
+min_deal_score = 4
+
+[searches.rules.unknown]
+max_price = 3000
+min_deal_score = 4
+
+[[searches]]
+name = "BMW 8HP70 gearbox: Sydney"
+label = "BMW 8HP70 gearbox (Australia-wide)"
+group_label = "BMW 8HP70 gearbox (Australia-wide)"
+dedupe_group = "bmw-8hp70"
+region_name = "Australia-wide; this part of the search is within 500 km of Sydney; the buyer lives in Perth WA"
+lat = -33.8688
+lng = 151.2093
+
+query = "bmw gearbox"
+extra_queries = ["8hp70", "bmw transmission", "zf 8 speed", "bmw 8 speed gearbox", "750i gearbox",
+                 "550i gearbox", "535d gearbox", "x5 gearbox", "zf 8hp", "bmw auto gearbox"]
+extra_every_runs = 2
+run_every_runs = 3        # parts don't sell in minutes: search about once an hour per city to save credits
+radius_km = 500
+min_price = 200           # skips $1 / placeholder prices
+max_price = 3500
+sort_by = "creation_time_descend"
+pages = 1
+first_run_pages = 3
+
+title_must_include_any = ["8hp", "8 hp", "zf", "8 speed", "8-speed", "8spd", "gearbox", "gear box",
+                          "transmission", "auto box", "tranny", "trans "]
+title_exclude = [
+  "wanted", "wtb", "8hp45", "8hp50", "8hp51", "8hp55", "8hp75", "8hp90", "6hp", "6 speed", "6-speed",
+  "5 speed", "7 speed", "manual", "mercedes", "audi", "land rover", "range rover", "jaguar", "jeep",
+  "cherokee", "chrysler", "dodge", "ram 1500", "falcon", "territory", "holden", "commodore", "toyota",
+  "nissan", "hyundai", "kia", "mazda", "volkswagen", "porsche", "maserati", "alfa",
+  "pan gasket", "filter", "sump", "oil pan", "service kit", "mount", "cooler", "shifter",
+  "gear selector", "torque converter only", "mechatronic only", "valve body only",
+]
+year_min = 2010
+recheck_on_price_drop_pct = 10
+
+brief = """
+The buyer wants a used ZF 8HP70 8-speed automatic GEARBOX that came out of a BMW. The gearbox
+itself is the item: a gearbox for sale on its own, or a wrecker/dismantler ad clearly selling
+this gearbox, is a match. A whole car for sale is NOT a match.
+
+Must match:
+- ZF 8-speed automatic, 8HP70 (BMW part names GA8HP70Z / GA8HP70X). Strong evidence: "8HP70" in
+  the text, or the ZF ID tag on the gearbox case reading 8HP70.
+- From a BMW. In BMW the 8HP70 mostly sits behind the N63 4.4 twin-turbo V8 (750i/750Li/
+  ActiveHybrid 7, 550i, 650i, X5/X6 xDrive50i) and the stronger 3.0 diesels (some 535d, 740d,
+  X5/X6 40d), roughly 2010 onwards. Four- and six-cylinder petrols (320i/328i/335i/535i with
+  N20/N55/B48/B58 etc.) normally have the smaller 8HP45/8HP50/8HP51: reject those unless the tag
+  or text clearly says 8HP70.
+- REJECT 8HP70s from non-BMW cars (Jeep/Chrysler/Dodge/Ram "850RE/8HP70", Land Rover, Jaguar,
+  Audi), other ZF sizes (8HP45/50/51/55/75/90), 6-speed ZF (6HP), manual gearboxes.
+- REJECT wanted ads, gearbox parts only (pan, filter, torque converter, mechatronic/valve body,
+  cooler, mounts, shifters), and gearboxes sold as faulty/for rebuild unless very cheap and
+  clearly described (then flag it in red_flags).
+- If it's a BMW gearbox from a likely 8HP70 car (e.g. 750i, 550i, X5 50i, 535d) but the ad
+  doesn't confirm the model code, set matches_target true and variant "unknown", and have the
+  seller message ask for a photo of the ZF tag and which car it came from.
+- "year" = the donor car's year, "odometer_km" = the gearbox / donor car's kms if stated,
+  transmission = "automatic", cab_style = "not applicable".
+"""
+
+variants = ["RWD", "xDrive (AWD)"]
+
+variant_guide = """
+- RWD gearbox: plain tail housing ending in an output flange for the tailshaft. Donor car without
+  "xDrive" in the name (e.g. 750i, 550i, 535d sedans).
+- xDrive (AWD): has a transfer case bolted to the back (a bulky extra housing with a front
+  output on the side), or the donor car is an xDrive/X5/X6. Say whether the transfer case is included.
+- Many gearbox ads don't make this clear: answer "unknown" unless photos or text show it.
+"""
+
+deal_context = """
+Prices are Australian dollars. The buyer lives in PERTH WA: anything outside WA needs freight
+(roughly a few hundred dollars for a crated gearbox from the east coast); mention whether the ad
+offers shipping. No verified price guide: lean on the "similar listings seen recently" list.
+Things that add value / should be asked about: kms, which car it came from, whether it comes with
+the torque converter and mechatronic (built-in control unit), test video or start-up warranty from
+a wrecker, transfer case (xDrive). Flag: no kms stated, signs of water/fire damage, cut wiring
+plugs, cracked bellhousing, "unknown history". Note the mechatronic is coded to the donor car,
+so a swap may need coding or a standalone controller.
+"""
+
+[searches.rules."RWD"]
+max_price = 3000
+min_deal_score = 4
+
+[searches.rules."xDrive (AWD)"]
+max_price = 3000
+min_deal_score = 4
+
+[searches.rules.unknown]
+max_price = 3000
+min_deal_score = 4
+
+[[searches]]
+name = "BMW 8HP70 gearbox: Brisbane"
+label = "BMW 8HP70 gearbox (Australia-wide)"
+group_label = "BMW 8HP70 gearbox (Australia-wide)"
+dedupe_group = "bmw-8hp70"
+region_name = "Australia-wide; this part of the search is within 500 km of Brisbane; the buyer lives in Perth WA"
+lat = -27.4698
+lng = 153.0251
+
+query = "bmw gearbox"
+extra_queries = ["8hp70", "bmw transmission", "zf 8 speed", "bmw 8 speed gearbox", "750i gearbox",
+                 "550i gearbox", "535d gearbox", "x5 gearbox", "zf 8hp", "bmw auto gearbox"]
+extra_every_runs = 2
+run_every_runs = 3        # parts don't sell in minutes: search about once an hour per city to save credits
+radius_km = 500
+min_price = 200           # skips $1 / placeholder prices
+max_price = 3500
+sort_by = "creation_time_descend"
+pages = 1
+first_run_pages = 3
+
+title_must_include_any = ["8hp", "8 hp", "zf", "8 speed", "8-speed", "8spd", "gearbox", "gear box",
+                          "transmission", "auto box", "tranny", "trans "]
+title_exclude = [
+  "wanted", "wtb", "8hp45", "8hp50", "8hp51", "8hp55", "8hp75", "8hp90", "6hp", "6 speed", "6-speed",
+  "5 speed", "7 speed", "manual", "mercedes", "audi", "land rover", "range rover", "jaguar", "jeep",
+  "cherokee", "chrysler", "dodge", "ram 1500", "falcon", "territory", "holden", "commodore", "toyota",
+  "nissan", "hyundai", "kia", "mazda", "volkswagen", "porsche", "maserati", "alfa",
+  "pan gasket", "filter", "sump", "oil pan", "service kit", "mount", "cooler", "shifter",
+  "gear selector", "torque converter only", "mechatronic only", "valve body only",
+]
+year_min = 2010
+recheck_on_price_drop_pct = 10
+
+brief = """
+The buyer wants a used ZF 8HP70 8-speed automatic GEARBOX that came out of a BMW. The gearbox
+itself is the item: a gearbox for sale on its own, or a wrecker/dismantler ad clearly selling
+this gearbox, is a match. A whole car for sale is NOT a match.
+
+Must match:
+- ZF 8-speed automatic, 8HP70 (BMW part names GA8HP70Z / GA8HP70X). Strong evidence: "8HP70" in
+  the text, or the ZF ID tag on the gearbox case reading 8HP70.
+- From a BMW. In BMW the 8HP70 mostly sits behind the N63 4.4 twin-turbo V8 (750i/750Li/
+  ActiveHybrid 7, 550i, 650i, X5/X6 xDrive50i) and the stronger 3.0 diesels (some 535d, 740d,
+  X5/X6 40d), roughly 2010 onwards. Four- and six-cylinder petrols (320i/328i/335i/535i with
+  N20/N55/B48/B58 etc.) normally have the smaller 8HP45/8HP50/8HP51: reject those unless the tag
+  or text clearly says 8HP70.
+- REJECT 8HP70s from non-BMW cars (Jeep/Chrysler/Dodge/Ram "850RE/8HP70", Land Rover, Jaguar,
+  Audi), other ZF sizes (8HP45/50/51/55/75/90), 6-speed ZF (6HP), manual gearboxes.
+- REJECT wanted ads, gearbox parts only (pan, filter, torque converter, mechatronic/valve body,
+  cooler, mounts, shifters), and gearboxes sold as faulty/for rebuild unless very cheap and
+  clearly described (then flag it in red_flags).
+- If it's a BMW gearbox from a likely 8HP70 car (e.g. 750i, 550i, X5 50i, 535d) but the ad
+  doesn't confirm the model code, set matches_target true and variant "unknown", and have the
+  seller message ask for a photo of the ZF tag and which car it came from.
+- "year" = the donor car's year, "odometer_km" = the gearbox / donor car's kms if stated,
+  transmission = "automatic", cab_style = "not applicable".
+"""
+
+variants = ["RWD", "xDrive (AWD)"]
+
+variant_guide = """
+- RWD gearbox: plain tail housing ending in an output flange for the tailshaft. Donor car without
+  "xDrive" in the name (e.g. 750i, 550i, 535d sedans).
+- xDrive (AWD): has a transfer case bolted to the back (a bulky extra housing with a front
+  output on the side), or the donor car is an xDrive/X5/X6. Say whether the transfer case is included.
+- Many gearbox ads don't make this clear: answer "unknown" unless photos or text show it.
+"""
+
+deal_context = """
+Prices are Australian dollars. The buyer lives in PERTH WA: anything outside WA needs freight
+(roughly a few hundred dollars for a crated gearbox from the east coast); mention whether the ad
+offers shipping. No verified price guide: lean on the "similar listings seen recently" list.
+Things that add value / should be asked about: kms, which car it came from, whether it comes with
+the torque converter and mechatronic (built-in control unit), test video or start-up warranty from
+a wrecker, transfer case (xDrive). Flag: no kms stated, signs of water/fire damage, cut wiring
+plugs, cracked bellhousing, "unknown history". Note the mechatronic is coded to the donor car,
+so a swap may need coding or a standalone controller.
+"""
+
+[searches.rules."RWD"]
+max_price = 3000
+min_deal_score = 4
+
+[searches.rules."xDrive (AWD)"]
+max_price = 3000
+min_deal_score = 4
+
+[searches.rules.unknown]
+max_price = 3000
+min_deal_score = 4
