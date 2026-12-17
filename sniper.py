@@ -705,7 +705,7 @@ def format_alert(listing: dict, a: dict, search: dict) -> tuple[str, str]:
     ] if x)
     flags = a.get("red_flags") or []
     lines = [
-        f"🚨 <b>{esc(search.get('label') or search['name'])}</b> · <b>{deal_verdict(a.get('deal_score'))}</b> ({a.get('deal_score')}/10)",
+        f"🚨 <b>{esc((search.get('variant_labels') or {}).get(variant) or search.get('label') or search['name'])}</b> · <b>{deal_verdict(a.get('deal_score'))}</b> ({a.get('deal_score')}/10)",
         f"<b>{esc(listing.get('title'))}</b>",
         f"🔗 <a href=\"{esc(listing.get('url'))}\">Open the ad on Facebook</a>",
         f"💰 {price}{fair}",
@@ -767,6 +767,29 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
     today = now_local.strftime("%Y-%m-%d")
     now = now_local.isoformat(timespec="seconds")
     stats = {"new": 0, "filtered": 0, "queued": 0, "assessed": 0, "alerts": 0, "errors": 0}
+
+    # 0a) One-time: hand listings over from another search when one search is split in two
+    #     (config: migrate_from, migrate_move_variants, migrate_copy_variants, migrate_token)
+    for search in cfg["searches"]:
+        token, src = search.get("migrate_token"), search.get("migrate_from")
+        key = f"migrate:{search['name']}"
+        if token and src and meta_get(db, key) != token:
+            cols = [r["name"] for r in db.execute("PRAGMA table_info(listings)")]
+            sel = ", ".join("?" if c == "search" else c for c in cols)
+            moved = copied = 0
+            for v in search.get("migrate_move_variants", []):
+                for r in db.execute("SELECT id FROM listings WHERE search=? AND variant=?", (src, v)).fetchall():
+                    db.execute(f"INSERT OR REPLACE INTO listings ({', '.join(cols)}) "
+                               f"SELECT {sel} FROM listings WHERE id=? AND search=?", (search["name"], r["id"], src))
+                    db.execute("DELETE FROM listings WHERE id=? AND search=?", (r["id"], src))
+                    moved += 1
+            for v in search.get("migrate_copy_variants", []):
+                cur = db.execute(f"INSERT OR IGNORE INTO listings ({', '.join(cols)}) "
+                                 f"SELECT {sel} FROM listings WHERE search=? AND variant=?", (search["name"], src, v))
+                copied += cur.rowcount
+            meta_set(db, key, token)
+            meta_set(db, f"searched:{search['name']}", today)   # history came across: no first-run sweep
+            log(f"Moved {moved} and copied {copied} listings from '{src}' to '{search['name']}'")
 
     # 0) One-time re-check after a search's rules were widened (config: requeue_token)
     for search in cfg["searches"]:
@@ -1078,6 +1101,31 @@ def listing_category(status: str, a: dict | None) -> str:
     return "unchecked"
 
 
+def site_searches(cfg: dict) -> list:
+    """Search entries for the page. A search with split_views shows as one entry per view
+    (e.g. Hilux 4x4 / Hilux 2WD); listings are split by the AI's variant on the page."""
+    out = []
+    for x in cfg["searches"]:
+        base = {"name": x["name"], "label": x.get("label") or x["name"], "radius_km": x.get("radius_km"),
+                "group": x.get("dedupe_group") or x["name"],
+                "group_label": x.get("group_label") or x.get("label") or x["name"],
+                "group_size": sum(1 for y in cfg["searches"] if x.get("dedupe_group")
+                                  and y.get("dedupe_group") == x.get("dedupe_group")) or 1,
+                "region": (x.get("region_name") or "").split(";")[0],
+                "min_price": x.get("min_price"), "max_price": x.get("max_price"),
+                "rules": x.get("rules", {})}
+        views = x.get("split_views") or []
+        if not views:
+            out.append(base)
+            continue
+        for v in views:
+            keepk = set(v["variants"]) | {k for k in base["rules"] if k.startswith("unknown")}
+            out.append({**base, "label": v["label"], "group": v["key"], "group_label": v["label"],
+                        "variants": v["variants"],
+                        "rules": {k: r for k, r in base["rules"].items() if k in keepk}})
+    return out
+
+
 def export_site(cfg: dict, db, outdir: Path) -> int:
     """Write listings.json + the page into outdir. Returns number of listings exported."""
     outdir.mkdir(parents=True, exist_ok=True)
@@ -1102,14 +1150,7 @@ def export_site(cfg: dict, db, outdir: Path) -> int:
     payload = {
         "updated": local_now(cfg).isoformat(timespec="seconds"),
         "region": cfg["general"].get("region_name", ""),
-        "searches": [{"name": x["name"], "label": x.get("label") or x["name"], "radius_km": x.get("radius_km"),
-                      "group": x.get("dedupe_group") or x["name"],
-                      "group_label": x.get("group_label") or x.get("label") or x["name"],
-                      "group_size": sum(1 for y in cfg["searches"] if x.get("dedupe_group")
-                                        and y.get("dedupe_group") == x.get("dedupe_group")) or 1,
-                      "region": (x.get("region_name") or "").split(";")[0],
-                      "min_price": x.get("min_price"), "max_price": x.get("max_price"),
-                      "rules": x.get("rules", {})} for x in cfg["searches"]],
+        "searches": site_searches(cfg),
         "current_search": s["name"],
         "listings": out,
     }

@@ -36,60 +36,48 @@ price_per_scrape_credit = 0.0019
 
 
 # =========================================================================
-#  Search 1: N70 Hilux 3.0 1KD: single cab 4x4 or any-cab 2WD, around Perth
+#  Search 1a: N70 Hilux 3.0 1KD 4x4 SINGLE CAB, around Perth
 # =========================================================================
 [[searches]]
 name = "N70 Hilux single cab 4x4"   # internal key: keep as is
-label = "N70 Hilux 3.0 (4x4 single cab / 2WD any cab)"
+label = "N70 Hilux 4x4 single cab"
 requeue_token = "2wd-added-2026-12-11"
-
-# --- What to search Facebook Marketplace for ---
-query = "hilux"           # checked every run, newest first
-# Extra phrases: one is added to each run in rotation (all of them on a catch-up run).
-# Catches ads whose titles don't match the plain search well.
-extra_queries = ["hilux single cab", "hilux cab chassis 4x4", "hilux sr 4x4", "hilux tray 4x4", "kun26",
-                 "hilux 2wd", "hilux hi-rider", "hilux 4x2 diesel", "kun16"]
-extra_every_runs = 3      # add an extra phrase every 3rd run (each search = 1 credit)
+refilter_token = "split-2026-12-17"   # drop queued 2WD / dual cab ads from this search
+query = "hilux single cab"
+extra_queries = ["hilux", "hilux 4x4", "hilux cab chassis 4x4", "hilux sr 4x4", "hilux tray 4x4", "kun26"]
+extra_every_runs = 2
+max_price = 20000
 lat = -31.9523          # Perth CBD
 lng = 115.8613
 radius_km = 200
 min_price = 4000        # drops $1 "swap" ads, parts and placeholders
-max_price = 20000
 sort_by = "creation_time_descend"   # newest first
 pages = 1               # result pages per check (each page = 1 credit)
 first_run_pages = 3     # look a bit deeper the first time
-
-# --- Free pre-filter on the title (no AI cost) ---
 title_must_include_any = ["hilux"]
-# Keep these specific: anything listed here is dropped without the AI seeing it.
+year_min = 2006
+year_max = 2015
+recheck_on_price_drop_pct = 8   # re-check a listing if its price drops by 8%+
+variants = ["2WD", "4WD"]
 title_exclude = [
   "wrecking", "wrecked", "parts only", "for parts", "wanted", "wtb",
   "canopy only", "tray only", "tub only", "rims only", "wheels only",
   "engine only", "gearbox only", "die cast", "diecast", "n80",
+  "2wd", "4x2", "hi-rider", "hirider", "hi rider", "kun16", "prerunner",
+  "dual cab", "double cab", "extra cab", "xtra cab", "x-cab", "x cab", "d/cab", "dualcab", "space cab",
 ]
-# Dropped without an AI check when the title has ALL the words in a group:
-title_exclude_all_of = [
-  ["4x4", "dual cab"], ["4wd", "dual cab"], ["4x4", "double cab"], ["4wd", "double cab"],
-  ["4x4", "extra cab"], ["4x4", "xtra cab"], ["4x4", "d/cab"], ["4x4", "dualcab"],
-]
-year_min = 2006
-year_max = 2015
-allowed_cabs = { "4WD" = ["single"] }   # 4x4s must be single cab (2WD can be any cab)
-recheck_on_price_drop_pct = 8   # re-check a listing if its price drops by 8%+
+allowed_cabs = { "4WD" = ["single"], "unknown" = ["single"] }
 
-# --- What the AI is looking for ---
 brief = """
-The buyer wants a 7th-generation (N70) Toyota Hilux, built 2006-2015, with the 1KD-FTV
-3.0 litre turbo-diesel engine (badged D-4D / 3.0 TD). Two kinds are wanted:
-
-A) 4x4 (KUN26R): SINGLE CAB ONLY - two doors, one row of seats, usually a cab-chassis tray
-   (sometimes a tub). A dual cab or extra cab 4x4 does NOT match (set matches_target false).
-B) 2WD (KUN16R, incl. the high-ride "Hi-Rider"): ANY cab style (single, extra or dual cab).
-
+The buyer wants a 7th-generation (N70) Toyota Hilux 4x4 (KUN26R), built 2006-2015, with the
+1KD-FTV 3.0 litre turbo-diesel engine (badged D-4D / 3.0 TD), SINGLE CAB ONLY - two doors, one
+row of seats, usually a cab-chassis tray (sometimes a tub).
+- A dual cab or extra cab does NOT match (matches_target false).
+- A 2WD (KUN16R / Hi-Rider) does NOT match (matches_target false) - another search covers 2WD.
 Cab style is easy to see in a side or rear-three-quarter photo: count the doors and look at
 the cab length. Extra cab / Xtra Cab = small rear-hinged doors behind the front doors.
 
-Must match (both kinds):
+Must match:
 - N70 generation only. NOT the 2015-on N80 model (very different, angular styling).
 - 3.0 turbo-diesel 1KD only. NOT the 2.5 diesel (2KD), 2.7 petrol (2TR) or 4.0 V6 petrol (1GR).
   Good engine evidence: "3.0", "3L", "1KD", "D-4D 3.0", or chassis codes KUN16R / KUN26R.
@@ -108,13 +96,9 @@ Must match (both kinds):
   * Underneath/front: a front differential or CV drive shafts behind the front bumper or
     wheels = 4x4.
   If the evidence leans one way, choose it with "medium" confidence rather than "unknown".
-  A dual/extra cab you judge to be 4x4 does NOT match (matches_target false).
-- Use "unknown" only when there really is nothing to go on. For a dual/extra cab that is
-  "unknown", say in red_flags that it only suits the buyer if it's 2WD, and have the seller
-  message ask "Is it 2WD or 4x4?".
+- Use "unknown" only when there really is nothing to go on; then have the seller message ask
+  "Is it 4x4?".
 """
-
-variants = ["2WD", "4WD"]
 
 variant_guide = """
 Telling a 2WD (KUN16R) from a 4WD (KUN26R) N70 Hilux:
@@ -155,24 +139,125 @@ Use the "similar listings seen recently" list as the strongest local price guide
 
 # --- When to alert you ---
 # deal_score is the AI's 1-10 rating: 5 = fair market price, 8+ = clearly cheap.
-[searches.rules.2WD]
-max_price = 12000
-min_deal_score = 5
-
 [searches.rules.4WD]
 max_price = 20000
 min_deal_score = 5
 
-# Can't tell from the ad -> you still get it, with a question for the seller.
+# Single cab, can't tell 2WD vs 4x4 from the ad -> you still get it, with a question for the seller.
 [searches.rules.unknown]
 max_price = 20000
 min_deal_score = 5
 
-# Dual/extra cab where 2WD vs 4x4 is unclear: only a match if it's 2WD, so use the 2WD
-# budget and only alert on a great deal (it still shows on the web page otherwise).
-[searches.rules.unknown_multicab]
+
+# =========================================================================
+#  Search 1b: N70 Hilux 3.0 1KD 2WD, any cab, around Perth
+# =========================================================================
+[[searches]]
+name = "N70 Hilux 2WD"
+label = "N70 Hilux 2WD (any cab)"
+# One-time hand-over of the 2WD ads the combined search already found (no repeat alerts)
+migrate_from = "N70 Hilux single cab 4x4"
+migrate_move_variants = ["2WD"]
+migrate_copy_variants = ["unknown"]
+migrate_token = "split-2026-12-17"
+query = "hilux 2wd"
+extra_queries = ["hilux", "hilux hi-rider", "hilux 4x2", "kun16", "hilux workmate", "hilux dual cab 2wd"]
+extra_every_runs = 2
 max_price = 12000
-min_deal_score = 7
+lat = -31.9523          # Perth CBD
+lng = 115.8613
+radius_km = 200
+min_price = 4000        # drops $1 "swap" ads, parts and placeholders
+sort_by = "creation_time_descend"   # newest first
+pages = 1               # result pages per check (each page = 1 credit)
+first_run_pages = 3     # look a bit deeper the first time
+title_must_include_any = ["hilux"]
+year_min = 2006
+year_max = 2015
+recheck_on_price_drop_pct = 8   # re-check a listing if its price drops by 8%+
+variants = ["2WD", "4WD"]
+title_exclude = [
+  "wrecking", "wrecked", "parts only", "for parts", "wanted", "wtb",
+  "canopy only", "tray only", "tub only", "rims only", "wheels only",
+  "engine only", "gearbox only", "die cast", "diecast", "n80",
+  "4x4", "4wd", "4 x 4", "kun26", "low range",
+]
+
+brief = """
+The buyer wants a 7th-generation (N70) Toyota Hilux 2WD (KUN16R, including the high-ride
+"Hi-Rider"), built 2006-2015, with the 1KD-FTV 3.0 litre turbo-diesel engine (badged D-4D /
+3.0 TD). ANY cab style is fine: single, extra or dual cab.
+- A 4x4 (KUN26R) does NOT match (matches_target false) - another search covers 4x4s.
+
+Must match:
+- N70 generation only. NOT the 2015-on N80 model (very different, angular styling).
+- 3.0 turbo-diesel 1KD only. NOT the 2.5 diesel (2KD), 2.7 petrol (2TR) or 4.0 V6 petrol (1GR).
+  Good engine evidence: "3.0", "3L", "1KD", "D-4D 3.0", or chassis codes KUN16R / KUN26R.
+  KUN15/KUN25 = 2.5 diesel (reject). TGN = 2.7 petrol (reject). GGN = 4.0 V6 (reject).
+  If the API lists the fuel type as gasoline/petrol, reject.
+  If the engine isn't stated, use the photos (bonnet scoop + diesel badging suggest a
+  turbo-diesel but don't separate the 2.5 from the 3.0). Unstated engine on an
+  otherwise-matching ad is OK: set matches_target true and mention it in red_flags.
+- Any trim (Workmate, SR, SR5), any transmission, tray or tub.
+- Reject "wanted" ads, wrecks, parts-only, written-off/repairable write-off vehicles.
+- Always fill cab_style (single / extra / dual).
+- Deciding 2WD vs 4x4: look hard before answering "unknown". Use every photo and all text:
+  * 4x4 text: "4x4", "4WD", "low range", "high/low range", "diff lock", "dual range", "KUN26".
+  * 2WD text: "2WD", "4x2", "Hi-Rider", "prerunner", "KUN16".
+  * Interior: a second short transfer lever beside the gear stick = 4x4.
+  * Underneath/front: a front differential or CV drive shafts behind the front bumper or
+    wheels = 4x4.
+  If the evidence leans one way, choose it with "medium" confidence rather than "unknown".
+- Use "unknown" only when there really is nothing to go on; then have the seller message ask
+  "Is it 2WD or 4x4?".
+"""
+
+variant_guide = """
+Telling a 2WD (KUN16R) from a 4WD (KUN26R) N70 Hilux:
+
+STRONGEST evidence - interior photo of the centre console:
+- 4WD: a second, shorter transfer-case lever (2H / 4H / 4L) sits beside or just
+  behind the main gear stick. Automatic 4WDs have this lever too.
+- 2WD: only the main gear stick, no second lever.
+
+Strong evidence - text:
+- "4x4", "4WD", "KUN26", "dual range", "low range" = 4WD.
+- "4x2", "2WD", "KUN16", "Hi-Rider", "Hi Rider" = 2WD.
+
+Good evidence - underneath / front wheels:
+- 4WD has a front differential and CV drive shafts with rubber boots running to
+  the front wheels. 2WD has no front diff or drive shafts.
+
+Weak evidence:
+- "4x4" decals on the tub/doors (can be added or removed by owners).
+
+IMPORTANT TRAP: the 2WD Hi-Rider has the same ride height, wheel arches and body
+as the 4x4. Exterior photos alone CANNOT tell them apart. If you have no clear
+console photo, no underside view and no explicit text, answer "unknown" -
+the buyer will ask the seller.
+"""
+
+deal_context = """
+Rough WA market guide (dealer asking prices seen Nov 2026; private sales are
+usually 10-20% below dealer):
+- 2008 SR 4x4 3.0 manual cab-chassis: ~$15,000 at a dealer.
+- 2012-2014 SR5 4x4 3.0 dual cab: ~$23,000-$37,000 at dealers depending on kms.
+- High kms (300,000+), rust, missing service history, or cracked/fatigued trays lower value.
+Known 1KD-FTV issues worth flagging: injector seal leaks ("injector cancer"),
+excessive blow-by, white/black smoke, and on later models DPF problems.
+Ask about injector replacement history if it isn't mentioned.
+Use the "similar listings seen recently" list as the strongest local price guide once it fills up.
+"""
+
+# --- When to alert you ---
+[searches.rules.2WD]
+max_price = 12000
+min_deal_score = 5
+
+# Can't tell 2WD vs 4x4 from the ad -> you still get it, with a question for the seller.
+[searches.rules.unknown]
+max_price = 12000
+min_deal_score = 5
 
 
 # =========================================================================
