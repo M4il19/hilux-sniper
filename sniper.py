@@ -377,6 +377,9 @@ def prefilter(listing: dict, search: dict) -> tuple[bool, str]:
     must = [w.lower() for w in search.get("title_must_include_any", [])]
     if must and not any(w in title for w in must):
         return False, "title missing required word"
+    for group in search.get("title_require_groups", []):  # title must hit one word from EVERY group
+        if not any(w.lower() in title for w in group):
+            return False, "title missing required word"
     for bad in search.get("title_exclude", []):
         if bad.lower() in title:
             return False, f"title contains '{bad}'"
@@ -786,6 +789,22 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
                 n += 1
             meta_set(db, key, token)
             log(f"Re-queued {n} listings for '{search['name']}' after rule change")
+
+    # 0b) One-time: drop queued listings that a tightened title filter now rules out (config: refilter_token)
+    for search in cfg["searches"]:
+        token = search.get("refilter_token")
+        key = f"refilter:{search['name']}"
+        if token and meta_get(db, key) != token:
+            n = 0
+            for r in db.execute("SELECT id, title, price FROM listings WHERE search=? AND status='pending'",
+                                (search["name"],)).fetchall():
+                ok, why = prefilter({"title": r["title"], "price": r["price"]}, search)
+                if not ok:
+                    db.execute("UPDATE listings SET status='filtered', reason=? WHERE id=? AND search=?",
+                               (why, r["id"], search["name"]))
+                    n += 1
+            meta_set(db, key, token)
+            log(f"Dropped {n} queued listings for '{search['name']}' after filter tightened")
 
     # 1) Find new listings
     for search in cfg["searches"]:

@@ -551,8 +551,12 @@ sort_by = "creation_time_descend"
 pages = 1
 first_run_pages = 3
 
-title_must_include_any = ["8hp", "8 hp", "zf", "8 speed", "8-speed", "8spd", "gearbox", "gear box",
-                          "transmission", "auto box", "tranny", "trans "]
+# Title must mention BMW (or the box itself) AND be a gearbox ad
+title_require_groups = [
+  ["bmw", "8hp", "8 hp", "zf", "750i", "750li", "550i", "650i", "535d", "740d", "x5", "x6", "f01", "f02", "f10", "f07", "f12", "f13", "f15", "f16", "n63", "n57"],
+  ["8hp", "8 hp", "8 speed", "8-speed", "8spd", "gearbox", "gear box", "transmission", "auto box", "tranny", "trans "],
+]
+refilter_token = "tighten-2026-12-17"
 title_exclude = [
   "wanted", "wtb", "8hp45", "8hp50", "8hp51", "8hp55", "8hp75", "8hp90", "6hp", "6 speed", "6-speed",
   "5 speed", "7 speed", "manual", "mercedes", "audi", "land rover", "range rover", "jaguar", "jeep",
@@ -643,8 +647,12 @@ sort_by = "creation_time_descend"
 pages = 1
 first_run_pages = 3
 
-title_must_include_any = ["8hp", "8 hp", "zf", "8 speed", "8-speed", "8spd", "gearbox", "gear box",
-                          "transmission", "auto box", "tranny", "trans "]
+# Title must mention BMW (or the box itself) AND be a gearbox ad
+title_require_groups = [
+  ["bmw", "8hp", "8 hp", "zf", "750i", "750li", "550i", "650i", "535d", "740d", "x5", "x6", "f01", "f02", "f10", "f07", "f12", "f13", "f15", "f16", "n63", "n57"],
+  ["8hp", "8 hp", "8 speed", "8-speed", "8spd", "gearbox", "gear box", "transmission", "auto box", "tranny", "trans "],
+]
+refilter_token = "tighten-2026-12-17"
 title_exclude = [
   "wanted", "wtb", "8hp45", "8hp50", "8hp51", "8hp55", "8hp75", "8hp90", "6hp", "6 speed", "6-speed",
   "5 speed", "7 speed", "manual", "mercedes", "audi", "land rover", "range rover", "jaguar", "jeep",
@@ -735,8 +743,12 @@ sort_by = "creation_time_descend"
 pages = 1
 first_run_pages = 3
 
-title_must_include_any = ["8hp", "8 hp", "zf", "8 speed", "8-speed", "8spd", "gearbox", "gear box",
-                          "transmission", "auto box", "tranny", "trans "]
+# Title must mention BMW (or the box itself) AND be a gearbox ad
+title_require_groups = [
+  ["bmw", "8hp", "8 hp", "zf", "750i", "750li", "550i", "650i", "535d", "740d", "x5", "x6", "f01", "f02", "f10", "f07", "f12", "f13", "f15", "f16", "n63", "n57"],
+  ["8hp", "8 hp", "8 speed", "8-speed", "8spd", "gearbox", "gear box", "transmission", "auto box", "tranny", "trans "],
+]
+refilter_token = "tighten-2026-12-17"
 title_exclude = [
   "wanted", "wtb", "8hp45", "8hp50", "8hp51", "8hp55", "8hp75", "8hp90", "6hp", "6 speed", "6-speed",
   "5 speed", "7 speed", "manual", "mercedes", "audi", "land rover", "range rover", "jaguar", "jeep",
@@ -827,8 +839,12 @@ sort_by = "creation_time_descend"
 pages = 1
 first_run_pages = 3
 
-title_must_include_any = ["8hp", "8 hp", "zf", "8 speed", "8-speed", "8spd", "gearbox", "gear box",
-                          "transmission", "auto box", "tranny", "trans "]
+# Title must mention BMW (or the box itself) AND be a gearbox ad
+title_require_groups = [
+  ["bmw", "8hp", "8 hp", "zf", "750i", "750li", "550i", "650i", "535d", "740d", "x5", "x6", "f01", "f02", "f10", "f07", "f12", "f13", "f15", "f16", "n63", "n57"],
+  ["8hp", "8 hp", "8 speed", "8-speed", "8spd", "gearbox", "gear box", "transmission", "auto box", "tranny", "trans "],
+]
+refilter_token = "tighten-2026-12-17"
 title_exclude = [
   "wanted", "wtb", "8hp45", "8hp50", "8hp51", "8hp55", "8hp75", "8hp90", "6hp", "6 speed", "6-speed",
   "5 speed", "7 speed", "manual", "mercedes", "audi", "land rover", "range rover", "jaguar", "jeep",
@@ -919,8 +935,12 @@ sort_by = "creation_time_descend"
 pages = 1
 first_run_pages = 3
 
-title_must_include_any = ["8hp", "8 hp", "zf", "8 speed", "8-speed", "8spd", "gearbox", "gear box",
-                          "transmission", "auto box", "tranny", "trans "]
+# Title must mention BMW (or the box itself) AND be a gearbox ad
+title_require_groups = [
+  ["bmw", "8hp", "8 hp", "zf", "750i", "750li", "550i", "650i", "535d", "740d", "x5", "x6", "f01", "f02", "f10", "f07", "f12", "f13", "f15", "f16", "n63", "n57"],
+  ["8hp", "8 hp", "8 speed", "8-speed", "8spd", "gearbox", "gear box", "transmission", "auto box", "tranny", "trans "],
+]
+refilter_token = "tighten-2026-12-17"
 title_exclude = [
   "wanted", "wtb", "8hp45", "8hp50", "8hp51", "8hp55", "8hp75", "8hp90", "6hp", "6 speed", "6-speed",
   "5 speed", "7 speed", "manual", "mercedes", "audi", "land rover", "range rover", "jaguar", "jeep",
