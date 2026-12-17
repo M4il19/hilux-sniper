@@ -564,6 +564,8 @@ title_exclude = [
   "nissan", "hyundai", "kia", "mazda", "volkswagen", "porsche", "maserati", "alfa",
   "pan gasket", "filter", "sump", "oil pan", "service kit", "mount", "cooler", "shifter",
   "gear selector", "torque converter only", "mechatronic only", "valve body only",
+  "outboard", "mower", "tohatsu", "yamaha", "mercury", "evinrude", "johnson", "suzuki", "honda",
+  "zf6", "6hp26", "6hp19", "6hp21", "ford", "jag ",
 ]
 year_min = 2010
 recheck_on_price_drop_pct = 10
@@ -660,6 +662,8 @@ title_exclude = [
   "nissan", "hyundai", "kia", "mazda", "volkswagen", "porsche", "maserati", "alfa",
   "pan gasket", "filter", "sump", "oil pan", "service kit", "mount", "cooler", "shifter",
   "gear selector", "torque converter only", "mechatronic only", "valve body only",
+  "outboard", "mower", "tohatsu", "yamaha", "mercury", "evinrude", "johnson", "suzuki", "honda",
+  "zf6", "6hp26", "6hp19", "6hp21", "ford", "jag ",
 ]
 year_min = 2010
 recheck_on_price_drop_pct = 10
@@ -756,6 +760,8 @@ title_exclude = [
   "nissan", "hyundai", "kia", "mazda", "volkswagen", "porsche", "maserati", "alfa",
   "pan gasket", "filter", "sump", "oil pan", "service kit", "mount", "cooler", "shifter",
   "gear selector", "torque converter only", "mechatronic only", "valve body only",
+  "outboard", "mower", "tohatsu", "yamaha", "mercury", "evinrude", "johnson", "suzuki", "honda",
+  "zf6", "6hp26", "6hp19", "6hp21", "ford", "jag ",
 ]
 year_min = 2010
 recheck_on_price_drop_pct = 10
@@ -852,6 +858,8 @@ title_exclude = [
   "nissan", "hyundai", "kia", "mazda", "volkswagen", "porsche", "maserati", "alfa",
   "pan gasket", "filter", "sump", "oil pan", "service kit", "mount", "cooler", "shifter",
   "gear selector", "torque converter only", "mechatronic only", "valve body only",
+  "outboard", "mower", "tohatsu", "yamaha", "mercury", "evinrude", "johnson", "suzuki", "honda",
+  "zf6", "6hp26", "6hp19", "6hp21", "ford", "jag ",
 ]
 year_min = 2010
 recheck_on_price_drop_pct = 10
@@ -948,6 +956,8 @@ title_exclude = [
   "nissan", "hyundai", "kia", "mazda", "volkswagen", "porsche", "maserati", "alfa",
   "pan gasket", "filter", "sump", "oil pan", "service kit", "mount", "cooler", "shifter",
   "gear selector", "torque converter only", "mechatronic only", "valve body only",
+  "outboard", "mower", "tohatsu", "yamaha", "mercury", "evinrude", "johnson", "suzuki", "honda",
+  "zf6", "6hp26", "6hp19", "6hp21", "ford", "jag ",
 ]
 year_min = 2010
 recheck_on_price_drop_pct = 10
