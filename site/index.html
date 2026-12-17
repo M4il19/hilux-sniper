@@ -138,7 +138,10 @@ const TABS = [
 ];
 let DATA = null, tab = "matches", which = null;
 try { which = localStorage.getItem("sniper.which"); } catch {}
-const curSearch = () => (DATA.searches.find(x => x.name === which) || DATA.searches[0] || {});
+const groupOf = x => x.group || x.name;
+const groups = () => { const m = new Map(); for (const x of DATA.searches) { const g = groupOf(x); if (!m.has(g)) m.set(g, { key: g, label: x.group_label || x.label || x.name, first: x, members: [] }); m.get(g).members.push(x.name); } return [...m.values()]; };
+const curGroup = () => (groups().find(g => g.key === which) || groups()[0] || { members: [], first: {} });
+const curSearch = () => curGroup().first || {};
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const money = n => n == null ? "—" : "$" + Number(n).toLocaleString("en-AU");
@@ -274,7 +277,8 @@ $("dlg").addEventListener("click", e => { if (e.target === $("dlg")) $("dlg").cl
 
 function render() {
   if (!DATA) return;
-  const current = DATA.listings.filter(l => l.search === curSearch().name);
+  const members = curGroup().members;
+  const current = DATA.listings.filter(l => members.includes(l.search));
   $("tabs").replaceChildren(...TABS.map(t => {
     const b = el("button", "tab", t.label);
     b.type = "button";
@@ -307,11 +311,13 @@ async function load() {
     const r = await fetch("listings.json?t=" + Date.now(), { cache: "no-store" });
     DATA = await r.json();
   } catch (e) { $("sub").textContent = "Couldn't load listings. Pull to refresh."; return; }
-  if (!DATA.searches.some(x => x.name === which)) which = (DATA.searches[0] || {}).name;
-  $("which").replaceChildren(...DATA.searches.map(x => { const o = el("option", null, x.label || x.name); o.value = x.name; o.selected = x.name === which; return o; }));
-  $("which").hidden = DATA.searches.length < 2;
+  const gs = groups();
+  if (!gs.some(g => g.key === which)) which = (gs[0] || {}).key;
+  $("which").replaceChildren(...gs.map(g => { const o = el("option", null, g.label); o.value = g.key; o.selected = g.key === which; return o; }));
+  $("which").hidden = gs.length < 2;
   const s = curSearch();
-  $("sub").textContent = `${DATA.searches.length < 2 ? (s.label || s.name) + " · " : ""}${s.region ? s.region + " · searching " + (s.radius_km || "?") + " km around a centre point" : "within " + (s.radius_km || "?") + " km of " + DATA.region.split(",")[0]}`;
+  const many = (s.group_size || 1) > 1;
+  $("sub").textContent = `${gs.length < 2 ? (s.label || s.name) + " · " : ""}${s.region ? s.region + " · searching " + (s.radius_km || "?") + " km around " + (many ? s.group_size + " centre points" : "a centre point") : "within " + (s.radius_km || "?") + " km of " + DATA.region.split(",")[0]}`;
   $("updated").textContent = "Updated " + ago(DATA.updated);
   const rules = s.rules || {};
   const parts = Object.entries(rules).map(([k, v]) =>
