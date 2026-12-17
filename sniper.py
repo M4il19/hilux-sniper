@@ -778,7 +778,7 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
                                 (search["name"],)).fetchall():
                 if r["status"] == "assessed":
                     a = json.loads(r["assessment"]) if r["assessment"] else {}
-                    if a.get("matches_target"):
+                    if a.get("matches_target") and not search.get("requeue_matches"):
                         continue
                 else:
                     ok, _ = prefilter({"title": r["title"], "price": r["price"]}, search)

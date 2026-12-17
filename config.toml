@@ -540,23 +540,25 @@ lat = -31.9523
 lng = 115.8613
 
 query = "bmw gearbox"
-extra_queries = ["8hp70", "bmw transmission", "zf 8 speed", "bmw 8 speed gearbox", "750i gearbox",
-                 "550i gearbox", "535d gearbox", "x5 gearbox", "zf 8hp", "bmw auto gearbox"]
+extra_queries = ["8hp70", "bmw diesel gearbox", "535d gearbox", "740d gearbox", "n57 gearbox",
+                 "x5 40d gearbox", "530d gearbox", "zf 8 speed", "bmw transmission", "bmw 8 speed gearbox"]
 extra_every_runs = 2
 run_every_runs = 3        # parts don't sell in minutes: search about once an hour per city to save credits
 radius_km = 500
 min_price = 200           # skips $1 / placeholder prices
-max_price = 3500
+max_price = 4000
 sort_by = "creation_time_descend"
 pages = 1
 first_run_pages = 3
 
 # Title must mention BMW (or the box itself) AND be a gearbox ad
 title_require_groups = [
-  ["bmw", "8hp", "8 hp", "zf", "750i", "750li", "550i", "650i", "535d", "740d", "x5", "x6", "f01", "f02", "f10", "f07", "f12", "f13", "f15", "f16", "n63", "n57"],
+  ["bmw", "8hp", "8 hp", "zf", "535d", "530d", "740d", "730d", "640d", "40d", "30d", "x5", "x6", "f01", "f02", "f10", "f11", "f07", "f15", "f16", "n57"],
   ["8hp", "8 hp", "8 speed", "8-speed", "8spd", "gearbox", "gear box", "transmission", "auto box", "tranny", "trans "],
 ]
-refilter_token = "tighten-2026-12-17"
+refilter_token = "no-n63-2026-12-17"
+requeue_token = "no-n63-3500-2026-12-17"   # one-time re-check of earlier finds under the new rules
+requeue_matches = true
 title_exclude = [
   "wanted", "wtb", "8hp45", "8hp50", "8hp51", "8hp55", "8hp75", "8hp90", "6hp", "6 speed", "6-speed",
   "5 speed", "7 speed", "manual", "mercedes", "audi", "land rover", "range rover", "jaguar", "jeep",
@@ -566,21 +568,25 @@ title_exclude = [
   "gear selector", "torque converter only", "mechatronic only", "valve body only",
   "outboard", "mower", "tohatsu", "yamaha", "mercury", "evinrude", "johnson", "suzuki", "honda",
   "zf6", "6hp26", "6hp19", "6hp21", "ford", "jag ",
+  "n63", "v8", "4.4", "750i", "750li", "550i", "650i", "50i", "activehybrid", "active hybrid",
 ]
 year_min = 2010
 recheck_on_price_drop_pct = 10
 
 brief = """
-The buyer wants a used ZF 8HP70 8-speed automatic GEARBOX that came out of a BMW. The gearbox
+The buyer wants a used ZF 8HP70 8-speed automatic GEARBOX that came out of a BMW with the
+N57 3.0 straight-six DIESEL. He does NOT want one from the N63 4.4 V8. The gearbox
 itself is the item: a gearbox for sale on its own, or a wrecker/dismantler ad clearly selling
 this gearbox, is a match. A whole car for sale is NOT a match.
 
 Must match:
 - ZF 8-speed automatic, 8HP70 (BMW part names GA8HP70Z / GA8HP70X). Strong evidence: "8HP70" in
   the text, or the ZF ID tag on the gearbox case reading 8HP70.
-- From a BMW. In BMW the 8HP70 mostly sits behind the N63 4.4 twin-turbo V8 (750i/750Li/
-  ActiveHybrid 7, 550i, 650i, X5/X6 xDrive50i) and the stronger 3.0 diesels (some 535d, 740d,
-  X5/X6 40d), roughly 2010 onwards. Four- and six-cylinder petrols (320i/328i/335i/535i with
+- From a BMW N57 diesel. The 8HP70 sits behind the stronger 3.0 diesels: 535d, 740d/740Ld,
+  640d, X5/X6 xDrive40d, and some 530d/730d/X5 30d, roughly 2010 onwards.
+- REJECT N63 V8 gearboxes: anything out of a 750i/750Li, ActiveHybrid 7, 550i, 650i or
+  X5/X6 xDrive50i, or described as "V8" / "4.4". The N63 and N57 boxes have different
+  bellhousings, so a V8 box is a mismatch even though it's also an 8HP70. Four- and six-cylinder petrols (320i/328i/335i/535i with
   N20/N55/B48/B58 etc.) normally have the smaller 8HP45/8HP50/8HP51: reject those unless the tag
   or text clearly says 8HP70.
 - REJECT 8HP70s from non-BMW cars (Jeep/Chrysler/Dodge/Ram "850RE/8HP70", Land Rover, Jaguar,
@@ -588,9 +594,10 @@ Must match:
 - REJECT wanted ads, gearbox parts only (pan, filter, torque converter, mechatronic/valve body,
   cooler, mounts, shifters), and gearboxes sold as faulty/for rebuild unless very cheap and
   clearly described (then flag it in red_flags).
-- If it's a BMW gearbox from a likely 8HP70 car (e.g. 750i, 550i, X5 50i, 535d) but the ad
-  doesn't confirm the model code, set matches_target true and variant "unknown", and have the
-  seller message ask for a photo of the ZF tag and which car it came from.
+- If it's a BMW gearbox from a likely N57 8HP70 car (e.g. 535d, 740d, X5 40d) but the ad
+  doesn't confirm the model code, or it's an 8HP70 from an unstated BMW engine, set
+  matches_target true and variant "unknown", and have the seller message ask for a photo of the
+  ZF tag and which car and engine it came from (must be the N57 diesel, not the V8).
 - "year" = the donor car's year, "odometer_km" = the gearbox / donor car's kms if stated,
   transmission = "automatic", cab_style = "not applicable".
 """
@@ -617,15 +624,15 @@ so a swap may need coding or a standalone controller.
 """
 
 [searches.rules."RWD"]
-max_price = 3000
+max_price = 3500
 min_deal_score = 4
 
 [searches.rules."xDrive (AWD)"]
-max_price = 3000
+max_price = 3500
 min_deal_score = 4
 
 [searches.rules.unknown]
-max_price = 3000
+max_price = 3500
 min_deal_score = 4
 
 [[searches]]
@@ -638,23 +645,25 @@ lat = -34.9285
 lng = 138.6007
 
 query = "bmw gearbox"
-extra_queries = ["8hp70", "bmw transmission", "zf 8 speed", "bmw 8 speed gearbox", "750i gearbox",
-                 "550i gearbox", "535d gearbox", "x5 gearbox", "zf 8hp", "bmw auto gearbox"]
+extra_queries = ["8hp70", "bmw diesel gearbox", "535d gearbox", "740d gearbox", "n57 gearbox",
+                 "x5 40d gearbox", "530d gearbox", "zf 8 speed", "bmw transmission", "bmw 8 speed gearbox"]
 extra_every_runs = 2
 run_every_runs = 3        # parts don't sell in minutes: search about once an hour per city to save credits
 radius_km = 500
 min_price = 200           # skips $1 / placeholder prices
-max_price = 3500
+max_price = 4000
 sort_by = "creation_time_descend"
 pages = 1
 first_run_pages = 3
 
 # Title must mention BMW (or the box itself) AND be a gearbox ad
 title_require_groups = [
-  ["bmw", "8hp", "8 hp", "zf", "750i", "750li", "550i", "650i", "535d", "740d", "x5", "x6", "f01", "f02", "f10", "f07", "f12", "f13", "f15", "f16", "n63", "n57"],
+  ["bmw", "8hp", "8 hp", "zf", "535d", "530d", "740d", "730d", "640d", "40d", "30d", "x5", "x6", "f01", "f02", "f10", "f11", "f07", "f15", "f16", "n57"],
   ["8hp", "8 hp", "8 speed", "8-speed", "8spd", "gearbox", "gear box", "transmission", "auto box", "tranny", "trans "],
 ]
-refilter_token = "tighten-2026-12-17"
+refilter_token = "no-n63-2026-12-17"
+requeue_token = "no-n63-3500-2026-12-17"   # one-time re-check of earlier finds under the new rules
+requeue_matches = true
 title_exclude = [
   "wanted", "wtb", "8hp45", "8hp50", "8hp51", "8hp55", "8hp75", "8hp90", "6hp", "6 speed", "6-speed",
   "5 speed", "7 speed", "manual", "mercedes", "audi", "land rover", "range rover", "jaguar", "jeep",
@@ -664,21 +673,25 @@ title_exclude = [
   "gear selector", "torque converter only", "mechatronic only", "valve body only",
   "outboard", "mower", "tohatsu", "yamaha", "mercury", "evinrude", "johnson", "suzuki", "honda",
   "zf6", "6hp26", "6hp19", "6hp21", "ford", "jag ",
+  "n63", "v8", "4.4", "750i", "750li", "550i", "650i", "50i", "activehybrid", "active hybrid",
 ]
 year_min = 2010
 recheck_on_price_drop_pct = 10
 
 brief = """
-The buyer wants a used ZF 8HP70 8-speed automatic GEARBOX that came out of a BMW. The gearbox
+The buyer wants a used ZF 8HP70 8-speed automatic GEARBOX that came out of a BMW with the
+N57 3.0 straight-six DIESEL. He does NOT want one from the N63 4.4 V8. The gearbox
 itself is the item: a gearbox for sale on its own, or a wrecker/dismantler ad clearly selling
 this gearbox, is a match. A whole car for sale is NOT a match.
 
 Must match:
 - ZF 8-speed automatic, 8HP70 (BMW part names GA8HP70Z / GA8HP70X). Strong evidence: "8HP70" in
   the text, or the ZF ID tag on the gearbox case reading 8HP70.
-- From a BMW. In BMW the 8HP70 mostly sits behind the N63 4.4 twin-turbo V8 (750i/750Li/
-  ActiveHybrid 7, 550i, 650i, X5/X6 xDrive50i) and the stronger 3.0 diesels (some 535d, 740d,
-  X5/X6 40d), roughly 2010 onwards. Four- and six-cylinder petrols (320i/328i/335i/535i with
+- From a BMW N57 diesel. The 8HP70 sits behind the stronger 3.0 diesels: 535d, 740d/740Ld,
+  640d, X5/X6 xDrive40d, and some 530d/730d/X5 30d, roughly 2010 onwards.
+- REJECT N63 V8 gearboxes: anything out of a 750i/750Li, ActiveHybrid 7, 550i, 650i or
+  X5/X6 xDrive50i, or described as "V8" / "4.4". The N63 and N57 boxes have different
+  bellhousings, so a V8 box is a mismatch even though it's also an 8HP70. Four- and six-cylinder petrols (320i/328i/335i/535i with
   N20/N55/B48/B58 etc.) normally have the smaller 8HP45/8HP50/8HP51: reject those unless the tag
   or text clearly says 8HP70.
 - REJECT 8HP70s from non-BMW cars (Jeep/Chrysler/Dodge/Ram "850RE/8HP70", Land Rover, Jaguar,
@@ -686,9 +699,10 @@ Must match:
 - REJECT wanted ads, gearbox parts only (pan, filter, torque converter, mechatronic/valve body,
   cooler, mounts, shifters), and gearboxes sold as faulty/for rebuild unless very cheap and
   clearly described (then flag it in red_flags).
-- If it's a BMW gearbox from a likely 8HP70 car (e.g. 750i, 550i, X5 50i, 535d) but the ad
-  doesn't confirm the model code, set matches_target true and variant "unknown", and have the
-  seller message ask for a photo of the ZF tag and which car it came from.
+- If it's a BMW gearbox from a likely N57 8HP70 car (e.g. 535d, 740d, X5 40d) but the ad
+  doesn't confirm the model code, or it's an 8HP70 from an unstated BMW engine, set
+  matches_target true and variant "unknown", and have the seller message ask for a photo of the
+  ZF tag and which car and engine it came from (must be the N57 diesel, not the V8).
 - "year" = the donor car's year, "odometer_km" = the gearbox / donor car's kms if stated,
   transmission = "automatic", cab_style = "not applicable".
 """
@@ -715,15 +729,15 @@ so a swap may need coding or a standalone controller.
 """
 
 [searches.rules."RWD"]
-max_price = 3000
+max_price = 3500
 min_deal_score = 4
 
 [searches.rules."xDrive (AWD)"]
-max_price = 3000
+max_price = 3500
 min_deal_score = 4
 
 [searches.rules.unknown]
-max_price = 3000
+max_price = 3500
 min_deal_score = 4
 
 [[searches]]
@@ -736,23 +750,25 @@ lat = -37.8136
 lng = 144.9631
 
 query = "bmw gearbox"
-extra_queries = ["8hp70", "bmw transmission", "zf 8 speed", "bmw 8 speed gearbox", "750i gearbox",
-                 "550i gearbox", "535d gearbox", "x5 gearbox", "zf 8hp", "bmw auto gearbox"]
+extra_queries = ["8hp70", "bmw diesel gearbox", "535d gearbox", "740d gearbox", "n57 gearbox",
+                 "x5 40d gearbox", "530d gearbox", "zf 8 speed", "bmw transmission", "bmw 8 speed gearbox"]
 extra_every_runs = 2
 run_every_runs = 3        # parts don't sell in minutes: search about once an hour per city to save credits
 radius_km = 500
 min_price = 200           # skips $1 / placeholder prices
-max_price = 3500
+max_price = 4000
 sort_by = "creation_time_descend"
 pages = 1
 first_run_pages = 3
 
 # Title must mention BMW (or the box itself) AND be a gearbox ad
 title_require_groups = [
-  ["bmw", "8hp", "8 hp", "zf", "750i", "750li", "550i", "650i", "535d", "740d", "x5", "x6", "f01", "f02", "f10", "f07", "f12", "f13", "f15", "f16", "n63", "n57"],
+  ["bmw", "8hp", "8 hp", "zf", "535d", "530d", "740d", "730d", "640d", "40d", "30d", "x5", "x6", "f01", "f02", "f10", "f11", "f07", "f15", "f16", "n57"],
   ["8hp", "8 hp", "8 speed", "8-speed", "8spd", "gearbox", "gear box", "transmission", "auto box", "tranny", "trans "],
 ]
-refilter_token = "tighten-2026-12-17"
+refilter_token = "no-n63-2026-12-17"
+requeue_token = "no-n63-3500-2026-12-17"   # one-time re-check of earlier finds under the new rules
+requeue_matches = true
 title_exclude = [
   "wanted", "wtb", "8hp45", "8hp50", "8hp51", "8hp55", "8hp75", "8hp90", "6hp", "6 speed", "6-speed",
   "5 speed", "7 speed", "manual", "mercedes", "audi", "land rover", "range rover", "jaguar", "jeep",
@@ -762,21 +778,25 @@ title_exclude = [
   "gear selector", "torque converter only", "mechatronic only", "valve body only",
   "outboard", "mower", "tohatsu", "yamaha", "mercury", "evinrude", "johnson", "suzuki", "honda",
   "zf6", "6hp26", "6hp19", "6hp21", "ford", "jag ",
+  "n63", "v8", "4.4", "750i", "750li", "550i", "650i", "50i", "activehybrid", "active hybrid",
 ]
 year_min = 2010
 recheck_on_price_drop_pct = 10
 
 brief = """
-The buyer wants a used ZF 8HP70 8-speed automatic GEARBOX that came out of a BMW. The gearbox
+The buyer wants a used ZF 8HP70 8-speed automatic GEARBOX that came out of a BMW with the
+N57 3.0 straight-six DIESEL. He does NOT want one from the N63 4.4 V8. The gearbox
 itself is the item: a gearbox for sale on its own, or a wrecker/dismantler ad clearly selling
 this gearbox, is a match. A whole car for sale is NOT a match.
 
 Must match:
 - ZF 8-speed automatic, 8HP70 (BMW part names GA8HP70Z / GA8HP70X). Strong evidence: "8HP70" in
   the text, or the ZF ID tag on the gearbox case reading 8HP70.
-- From a BMW. In BMW the 8HP70 mostly sits behind the N63 4.4 twin-turbo V8 (750i/750Li/
-  ActiveHybrid 7, 550i, 650i, X5/X6 xDrive50i) and the stronger 3.0 diesels (some 535d, 740d,
-  X5/X6 40d), roughly 2010 onwards. Four- and six-cylinder petrols (320i/328i/335i/535i with
+- From a BMW N57 diesel. The 8HP70 sits behind the stronger 3.0 diesels: 535d, 740d/740Ld,
+  640d, X5/X6 xDrive40d, and some 530d/730d/X5 30d, roughly 2010 onwards.
+- REJECT N63 V8 gearboxes: anything out of a 750i/750Li, ActiveHybrid 7, 550i, 650i or
+  X5/X6 xDrive50i, or described as "V8" / "4.4". The N63 and N57 boxes have different
+  bellhousings, so a V8 box is a mismatch even though it's also an 8HP70. Four- and six-cylinder petrols (320i/328i/335i/535i with
   N20/N55/B48/B58 etc.) normally have the smaller 8HP45/8HP50/8HP51: reject those unless the tag
   or text clearly says 8HP70.
 - REJECT 8HP70s from non-BMW cars (Jeep/Chrysler/Dodge/Ram "850RE/8HP70", Land Rover, Jaguar,
@@ -784,9 +804,10 @@ Must match:
 - REJECT wanted ads, gearbox parts only (pan, filter, torque converter, mechatronic/valve body,
   cooler, mounts, shifters), and gearboxes sold as faulty/for rebuild unless very cheap and
   clearly described (then flag it in red_flags).
-- If it's a BMW gearbox from a likely 8HP70 car (e.g. 750i, 550i, X5 50i, 535d) but the ad
-  doesn't confirm the model code, set matches_target true and variant "unknown", and have the
-  seller message ask for a photo of the ZF tag and which car it came from.
+- If it's a BMW gearbox from a likely N57 8HP70 car (e.g. 535d, 740d, X5 40d) but the ad
+  doesn't confirm the model code, or it's an 8HP70 from an unstated BMW engine, set
+  matches_target true and variant "unknown", and have the seller message ask for a photo of the
+  ZF tag and which car and engine it came from (must be the N57 diesel, not the V8).
 - "year" = the donor car's year, "odometer_km" = the gearbox / donor car's kms if stated,
   transmission = "automatic", cab_style = "not applicable".
 """
@@ -813,15 +834,15 @@ so a swap may need coding or a standalone controller.
 """
 
 [searches.rules."RWD"]
-max_price = 3000
+max_price = 3500
 min_deal_score = 4
 
 [searches.rules."xDrive (AWD)"]
-max_price = 3000
+max_price = 3500
 min_deal_score = 4
 
 [searches.rules.unknown]
-max_price = 3000
+max_price = 3500
 min_deal_score = 4
 
 [[searches]]
@@ -834,23 +855,25 @@ lat = -33.8688
 lng = 151.2093
 
 query = "bmw gearbox"
-extra_queries = ["8hp70", "bmw transmission", "zf 8 speed", "bmw 8 speed gearbox", "750i gearbox",
-                 "550i gearbox", "535d gearbox", "x5 gearbox", "zf 8hp", "bmw auto gearbox"]
+extra_queries = ["8hp70", "bmw diesel gearbox", "535d gearbox", "740d gearbox", "n57 gearbox",
+                 "x5 40d gearbox", "530d gearbox", "zf 8 speed", "bmw transmission", "bmw 8 speed gearbox"]
 extra_every_runs = 2
 run_every_runs = 3        # parts don't sell in minutes: search about once an hour per city to save credits
 radius_km = 500
 min_price = 200           # skips $1 / placeholder prices
-max_price = 3500
+max_price = 4000
 sort_by = "creation_time_descend"
 pages = 1
 first_run_pages = 3
 
 # Title must mention BMW (or the box itself) AND be a gearbox ad
 title_require_groups = [
-  ["bmw", "8hp", "8 hp", "zf", "750i", "750li", "550i", "650i", "535d", "740d", "x5", "x6", "f01", "f02", "f10", "f07", "f12", "f13", "f15", "f16", "n63", "n57"],
+  ["bmw", "8hp", "8 hp", "zf", "535d", "530d", "740d", "730d", "640d", "40d", "30d", "x5", "x6", "f01", "f02", "f10", "f11", "f07", "f15", "f16", "n57"],
   ["8hp", "8 hp", "8 speed", "8-speed", "8spd", "gearbox", "gear box", "transmission", "auto box", "tranny", "trans "],
 ]
-refilter_token = "tighten-2026-12-17"
+refilter_token = "no-n63-2026-12-17"
+requeue_token = "no-n63-3500-2026-12-17"   # one-time re-check of earlier finds under the new rules
+requeue_matches = true
 title_exclude = [
   "wanted", "wtb", "8hp45", "8hp50", "8hp51", "8hp55", "8hp75", "8hp90", "6hp", "6 speed", "6-speed",
   "5 speed", "7 speed", "manual", "mercedes", "audi", "land rover", "range rover", "jaguar", "jeep",
@@ -860,21 +883,25 @@ title_exclude = [
   "gear selector", "torque converter only", "mechatronic only", "valve body only",
   "outboard", "mower", "tohatsu", "yamaha", "mercury", "evinrude", "johnson", "suzuki", "honda",
   "zf6", "6hp26", "6hp19", "6hp21", "ford", "jag ",
+  "n63", "v8", "4.4", "750i", "750li", "550i", "650i", "50i", "activehybrid", "active hybrid",
 ]
 year_min = 2010
 recheck_on_price_drop_pct = 10
 
 brief = """
-The buyer wants a used ZF 8HP70 8-speed automatic GEARBOX that came out of a BMW. The gearbox
+The buyer wants a used ZF 8HP70 8-speed automatic GEARBOX that came out of a BMW with the
+N57 3.0 straight-six DIESEL. He does NOT want one from the N63 4.4 V8. The gearbox
 itself is the item: a gearbox for sale on its own, or a wrecker/dismantler ad clearly selling
 this gearbox, is a match. A whole car for sale is NOT a match.
 
 Must match:
 - ZF 8-speed automatic, 8HP70 (BMW part names GA8HP70Z / GA8HP70X). Strong evidence: "8HP70" in
   the text, or the ZF ID tag on the gearbox case reading 8HP70.
-- From a BMW. In BMW the 8HP70 mostly sits behind the N63 4.4 twin-turbo V8 (750i/750Li/
-  ActiveHybrid 7, 550i, 650i, X5/X6 xDrive50i) and the stronger 3.0 diesels (some 535d, 740d,
-  X5/X6 40d), roughly 2010 onwards. Four- and six-cylinder petrols (320i/328i/335i/535i with
+- From a BMW N57 diesel. The 8HP70 sits behind the stronger 3.0 diesels: 535d, 740d/740Ld,
+  640d, X5/X6 xDrive40d, and some 530d/730d/X5 30d, roughly 2010 onwards.
+- REJECT N63 V8 gearboxes: anything out of a 750i/750Li, ActiveHybrid 7, 550i, 650i or
+  X5/X6 xDrive50i, or described as "V8" / "4.4". The N63 and N57 boxes have different
+  bellhousings, so a V8 box is a mismatch even though it's also an 8HP70. Four- and six-cylinder petrols (320i/328i/335i/535i with
   N20/N55/B48/B58 etc.) normally have the smaller 8HP45/8HP50/8HP51: reject those unless the tag
   or text clearly says 8HP70.
 - REJECT 8HP70s from non-BMW cars (Jeep/Chrysler/Dodge/Ram "850RE/8HP70", Land Rover, Jaguar,
@@ -882,9 +909,10 @@ Must match:
 - REJECT wanted ads, gearbox parts only (pan, filter, torque converter, mechatronic/valve body,
   cooler, mounts, shifters), and gearboxes sold as faulty/for rebuild unless very cheap and
   clearly described (then flag it in red_flags).
-- If it's a BMW gearbox from a likely 8HP70 car (e.g. 750i, 550i, X5 50i, 535d) but the ad
-  doesn't confirm the model code, set matches_target true and variant "unknown", and have the
-  seller message ask for a photo of the ZF tag and which car it came from.
+- If it's a BMW gearbox from a likely N57 8HP70 car (e.g. 535d, 740d, X5 40d) but the ad
+  doesn't confirm the model code, or it's an 8HP70 from an unstated BMW engine, set
+  matches_target true and variant "unknown", and have the seller message ask for a photo of the
+  ZF tag and which car and engine it came from (must be the N57 diesel, not the V8).
 - "year" = the donor car's year, "odometer_km" = the gearbox / donor car's kms if stated,
   transmission = "automatic", cab_style = "not applicable".
 """
@@ -911,15 +939,15 @@ so a swap may need coding or a standalone controller.
 """
 
 [searches.rules."RWD"]
-max_price = 3000
+max_price = 3500
 min_deal_score = 4
 
 [searches.rules."xDrive (AWD)"]
-max_price = 3000
+max_price = 3500
 min_deal_score = 4
 
 [searches.rules.unknown]
-max_price = 3000
+max_price = 3500
 min_deal_score = 4
 
 [[searches]]
@@ -932,23 +960,25 @@ lat = -27.4698
 lng = 153.0251
 
 query = "bmw gearbox"
-extra_queries = ["8hp70", "bmw transmission", "zf 8 speed", "bmw 8 speed gearbox", "750i gearbox",
-                 "550i gearbox", "535d gearbox", "x5 gearbox", "zf 8hp", "bmw auto gearbox"]
+extra_queries = ["8hp70", "bmw diesel gearbox", "535d gearbox", "740d gearbox", "n57 gearbox",
+                 "x5 40d gearbox", "530d gearbox", "zf 8 speed", "bmw transmission", "bmw 8 speed gearbox"]
 extra_every_runs = 2
 run_every_runs = 3        # parts don't sell in minutes: search about once an hour per city to save credits
 radius_km = 500
 min_price = 200           # skips $1 / placeholder prices
-max_price = 3500
+max_price = 4000
 sort_by = "creation_time_descend"
 pages = 1
 first_run_pages = 3
 
 # Title must mention BMW (or the box itself) AND be a gearbox ad
 title_require_groups = [
-  ["bmw", "8hp", "8 hp", "zf", "750i", "750li", "550i", "650i", "535d", "740d", "x5", "x6", "f01", "f02", "f10", "f07", "f12", "f13", "f15", "f16", "n63", "n57"],
+  ["bmw", "8hp", "8 hp", "zf", "535d", "530d", "740d", "730d", "640d", "40d", "30d", "x5", "x6", "f01", "f02", "f10", "f11", "f07", "f15", "f16", "n57"],
   ["8hp", "8 hp", "8 speed", "8-speed", "8spd", "gearbox", "gear box", "transmission", "auto box", "tranny", "trans "],
 ]
-refilter_token = "tighten-2026-12-17"
+refilter_token = "no-n63-2026-12-17"
+requeue_token = "no-n63-3500-2026-12-17"   # one-time re-check of earlier finds under the new rules
+requeue_matches = true
 title_exclude = [
   "wanted", "wtb", "8hp45", "8hp50", "8hp51", "8hp55", "8hp75", "8hp90", "6hp", "6 speed", "6-speed",
   "5 speed", "7 speed", "manual", "mercedes", "audi", "land rover", "range rover", "jaguar", "jeep",
@@ -958,21 +988,25 @@ title_exclude = [
   "gear selector", "torque converter only", "mechatronic only", "valve body only",
   "outboard", "mower", "tohatsu", "yamaha", "mercury", "evinrude", "johnson", "suzuki", "honda",
   "zf6", "6hp26", "6hp19", "6hp21", "ford", "jag ",
+  "n63", "v8", "4.4", "750i", "750li", "550i", "650i", "50i", "activehybrid", "active hybrid",
 ]
 year_min = 2010
 recheck_on_price_drop_pct = 10
 
 brief = """
-The buyer wants a used ZF 8HP70 8-speed automatic GEARBOX that came out of a BMW. The gearbox
+The buyer wants a used ZF 8HP70 8-speed automatic GEARBOX that came out of a BMW with the
+N57 3.0 straight-six DIESEL. He does NOT want one from the N63 4.4 V8. The gearbox
 itself is the item: a gearbox for sale on its own, or a wrecker/dismantler ad clearly selling
 this gearbox, is a match. A whole car for sale is NOT a match.
 
 Must match:
 - ZF 8-speed automatic, 8HP70 (BMW part names GA8HP70Z / GA8HP70X). Strong evidence: "8HP70" in
   the text, or the ZF ID tag on the gearbox case reading 8HP70.
-- From a BMW. In BMW the 8HP70 mostly sits behind the N63 4.4 twin-turbo V8 (750i/750Li/
-  ActiveHybrid 7, 550i, 650i, X5/X6 xDrive50i) and the stronger 3.0 diesels (some 535d, 740d,
-  X5/X6 40d), roughly 2010 onwards. Four- and six-cylinder petrols (320i/328i/335i/535i with
+- From a BMW N57 diesel. The 8HP70 sits behind the stronger 3.0 diesels: 535d, 740d/740Ld,
+  640d, X5/X6 xDrive40d, and some 530d/730d/X5 30d, roughly 2010 onwards.
+- REJECT N63 V8 gearboxes: anything out of a 750i/750Li, ActiveHybrid 7, 550i, 650i or
+  X5/X6 xDrive50i, or described as "V8" / "4.4". The N63 and N57 boxes have different
+  bellhousings, so a V8 box is a mismatch even though it's also an 8HP70. Four- and six-cylinder petrols (320i/328i/335i/535i with
   N20/N55/B48/B58 etc.) normally have the smaller 8HP45/8HP50/8HP51: reject those unless the tag
   or text clearly says 8HP70.
 - REJECT 8HP70s from non-BMW cars (Jeep/Chrysler/Dodge/Ram "850RE/8HP70", Land Rover, Jaguar,
@@ -980,9 +1014,10 @@ Must match:
 - REJECT wanted ads, gearbox parts only (pan, filter, torque converter, mechatronic/valve body,
   cooler, mounts, shifters), and gearboxes sold as faulty/for rebuild unless very cheap and
   clearly described (then flag it in red_flags).
-- If it's a BMW gearbox from a likely 8HP70 car (e.g. 750i, 550i, X5 50i, 535d) but the ad
-  doesn't confirm the model code, set matches_target true and variant "unknown", and have the
-  seller message ask for a photo of the ZF tag and which car it came from.
+- If it's a BMW gearbox from a likely N57 8HP70 car (e.g. 535d, 740d, X5 40d) but the ad
+  doesn't confirm the model code, or it's an 8HP70 from an unstated BMW engine, set
+  matches_target true and variant "unknown", and have the seller message ask for a photo of the
+  ZF tag and which car and engine it came from (must be the N57 diesel, not the V8).
 - "year" = the donor car's year, "odometer_km" = the gearbox / donor car's kms if stated,
   transmission = "automatic", cab_style = "not applicable".
 """
@@ -1009,13 +1044,13 @@ so a swap may need coding or a standalone controller.
 """
 
 [searches.rules."RWD"]
-max_price = 3000
+max_price = 3500
 min_deal_score = 4
 
 [searches.rules."xDrive (AWD)"]
-max_price = 3000
+max_price = 3500
 min_deal_score = 4
 
 [searches.rules.unknown]
-max_price = 3000
+max_price = 3500
 min_deal_score = 4
