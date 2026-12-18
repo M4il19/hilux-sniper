@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import html
 import json
 import os
@@ -635,6 +636,13 @@ Other listing fields from the API:
     return result, usage
 
 
+def brief_id(search: dict) -> str:
+    """Fingerprint of what the AI was asked. Checks are only shared between searches when they
+    were made under exactly the same instructions."""
+    text = "|".join(str(search.get(k, "")) for k in ("brief", "variant_guide", "variants"))
+    return hashlib.sha1(text.encode()).hexdigest()[:12]
+
+
 def apply_ad_words(a: dict, listing: dict, item: dict | None, search: dict) -> dict:
     """If the ad's own title/description names the variant (e.g. "4x4" or "2WD") and the AI
     was unsure or disagreed without high confidence, go with the ad's words.
@@ -831,6 +839,9 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
                     words = search.get("requeue_reason_words")
                     if words and not any(w in (r["reason"] or "").lower() for w in words):
                         continue
+                    if search.get("requeue_old_checks_only") and (a.get("_brief") == brief_id(search)
+                                                                  or a.get("matches_target")):
+                        continue
                 else:
                     ok, _ = prefilter({"title": r["title"], "price": r["price"]}, search)
                     if not ok:
@@ -1012,7 +1023,10 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
                     "ORDER BY rowid DESC LIMIT 1", (r["id"], *sib, r["price"], r["price"])).fetchone()
                 if not src:
                     continue
-                status, why = settle(dict(r), json.loads(src["assessment"]), src["reason"], src["photo"])
+                a_src = json.loads(src["assessment"])
+                if a_src.get("_brief") != brief_id(search):
+                    continue   # made under different instructions (e.g. old rules): check it fresh
+                status, why = settle(dict(r), a_src, src["reason"], src["photo"])
                 log(f"  shared check for listing {r['id']} ({name}): {status} ({why})")
                 n += 1
         db.commit()
@@ -1095,6 +1109,7 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
         listing["location"] = dig(item, "location_text") or listing["location"]
         a, usage = assess_listing(cfg, search, listing, item, comps[row["search"]], today)
         a = apply_ad_words(a, listing, item, search)
+        a["_brief"] = brief_id(search)
         res.update(kind="assessed", a=a, usage=usage, item=item, listing=listing)
         return res
 
@@ -1141,7 +1156,7 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
                            output_tokens=su.get("output_tokens", 0))
             if res["kind"] == "screened":
                 a = {"matches_target": False, "mismatch_reason": "Quick check: " + res["reason"],
-                     "screened": True}
+                     "screened": True, "_brief": brief_id(searches[row["search"]])}
                 db.execute("UPDATE listings SET status='assessed', reason=?, assessment=? "
                            "WHERE id=? AND search=?",
                            ("quick check: " + res["reason"], json.dumps(a), row["id"], row["search"]))
