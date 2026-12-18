@@ -134,7 +134,7 @@ const TABS = [
   { key: "checking", label: "Not checked yet", test: l => l.category === "unchecked" },
   { key: "rejected", label: "Not a match", test: l => l.category === "rejected" || (l.category === "filtered" && l.reason !== "title missing required word") },
   { key: "gone",     label: "Sold / removed", test: l => l.category === "gone" },
-  { key: "all",      label: "Everything relevant", test: l => l.reason !== "title missing required word" },
+  { key: "all",      label: "Everything relevant", test: l => l.reason !== "title missing required word" && l.category !== "other" },
 ];
 let DATA = null, tab = "matches", which = null;
 try { which = localStorage.getItem("sniper.which"); } catch {}
@@ -277,8 +277,9 @@ $("dlg").addEventListener("click", e => { if (e.target === $("dlg")) $("dlg").cl
 
 function render() {
   if (!DATA) return;
-  const members = curGroup().members;
-  const current = DATA.listings.filter(l => members.includes(l.search));
+  const members = curGroup().members, vs = curSearch().variants;
+  const inView = l => !vs || !l.ai || !l.ai.variant || l.ai.variant === "unknown" || vs.includes(l.ai.variant);
+  const current = DATA.listings.filter(l => members.includes(l.search) && inView(l));
   $("tabs").replaceChildren(...TABS.map(t => {
     const b = el("button", "tab", t.label);
     b.type = "button";
