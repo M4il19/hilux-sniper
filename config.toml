@@ -36,16 +36,14 @@ price_per_scrape_credit = 0.0019
 
 
 # =========================================================================
-#  Search 1a: N70 Hilux 3.0 1KD 4x4 SINGLE CAB, around Perth
+#  Search 1a: ALL N70 Hilux 3.0 1KD 4x4s (any cab), around Perth
 # =========================================================================
 [[searches]]
-name = "N70 Hilux single cab 4x4"   # internal key: keep as is
-label = "N70 Hilux 4x4 single cab"
-requeue_token = "2wd-added-2026-12-11"
-refilter_token = "split-2026-12-17"   # drop queued 2WD / dual cab ads from this search
-query = "hilux single cab"
-extra_queries = ["hilux", "hilux 4x4", "hilux cab chassis 4x4", "hilux sr 4x4", "hilux tray 4x4", "kun26"]
-extra_every_runs = 2
+name = "N70 Hilux single cab 4x4"   # internal key: keep as is (holds the history)
+label = "N70 Hilux 4x4 (any cab)"
+query = "hilux 4x4"
+extra_queries = ["hilux", "hilux dual cab 4x4", "hilux single cab 4x4", "hilux sr5", "hilux sr 4x4",
+                 "hilux cab chassis 4x4", "kun26"]
 max_price = 20000
 lat = -31.9523          # Perth CBD
 lng = 115.8613
@@ -54,30 +52,35 @@ min_price = 4000        # drops $1 "swap" ads, parts and placeholders
 sort_by = "creation_time_descend"   # newest first
 pages = 1               # result pages per check (each page = 1 credit)
 first_run_pages = 3     # look a bit deeper the first time
+extra_every_runs = 2
 title_must_include_any = ["hilux"]
 year_min = 2006
 year_max = 2015
 recheck_on_price_drop_pct = 8   # re-check a listing if its price drops by 8%+
 variants = ["2WD", "4WD"]
+# Both Hilux searches share one AI check per ad (same brief), so an ad found by both is paid once.
+share_group = "hilux"
+# The ad's own words decide 2WD vs 4x4 when the AI isn't sure (or disagrees without high confidence).
+variant_words = { "4WD" = ["4x4", "4wd", "kun26", "low range", "dual range"], "2WD" = ["2wd", "4x2", "hi-rider", "hirider", "hi rider", "kun16", "prerunner"] }
+redecide_token = "all-cabs-2026-12-18"   # one-time: re-apply rules to earlier checks (free)
+# One-time: re-check ads that were thrown out only for being a dual/extra cab (seen in the last 7 days)
+requeue_token = "all-cabs-2026-12-18"
+requeue_reason_words = ["cab"]
+requeue_max_age_days = 7
 title_exclude = [
   "wrecking", "wrecked", "parts only", "for parts", "wanted", "wtb",
   "canopy only", "tray only", "tub only", "rims only", "wheels only",
   "engine only", "gearbox only", "die cast", "diecast", "n80",
   "2wd", "4x2", "hi-rider", "hirider", "hi rider", "kun16", "prerunner",
-  "dual cab", "double cab", "extra cab", "xtra cab", "x-cab", "x cab", "d/cab", "dualcab", "space cab",
 ]
-allowed_cabs = { "4WD" = ["single"], "unknown" = ["single"] }
 
 brief = """
-The buyer wants a 7th-generation (N70) Toyota Hilux 4x4 (KUN26R), built 2006-2015, with the
-1KD-FTV 3.0 litre turbo-diesel engine (badged D-4D / 3.0 TD), SINGLE CAB ONLY - two doors, one
-row of seats, usually a cab-chassis tray (sometimes a tub).
-- A dual cab or extra cab does NOT match (matches_target false).
-- A 2WD (KUN16R / Hi-Rider) does NOT match (matches_target false) - another search covers 2WD.
-Cab style is easy to see in a side or rear-three-quarter photo: count the doors and look at
-the cab length. Extra cab / Xtra Cab = small rear-hinged doors behind the front doors.
+The buyer wants a 7th-generation (N70) Toyota Hilux, built 2006-2015, with the 1KD-FTV 3.0 litre
+turbo-diesel engine (badged D-4D / 3.0 TD). BOTH 2WD and 4x4 are wanted, ANY cab style (single,
+extra or dual cab), any trim (Workmate, SR, SR5), any transmission, tray or tub.
+Your main jobs: (1) is it the right vehicle, (2) is it 2WD or 4x4, (3) what cab style.
 
-Must match:
+Right vehicle (matches_target):
 - N70 generation only. NOT the 2015-on N80 model (very different, angular styling).
 - 3.0 turbo-diesel 1KD only. NOT the 2.5 diesel (2KD), 2.7 petrol (2TR) or 4.0 V6 petrol (1GR).
   Good engine evidence: "3.0", "3L", "1KD", "D-4D 3.0", or chassis codes KUN16R / KUN26R.
@@ -86,18 +89,21 @@ Must match:
   If the engine isn't stated, use the photos (bonnet scoop + diesel badging suggest a
   turbo-diesel but don't separate the 2.5 from the 3.0). Unstated engine on an
   otherwise-matching ad is OK: set matches_target true and mention it in red_flags.
-- Any trim (Workmate, SR, SR5), any transmission, tray or tub.
-- Reject "wanted" ads, wrecks, parts-only, written-off/repairable write-off vehicles.
-- Always fill cab_style (single / extra / dual).
-- Deciding 2WD vs 4x4: look hard before answering "unknown". Use every photo and all text:
-  * 4x4 text: "4x4", "4WD", "low range", "high/low range", "diff lock", "dual range", "KUN26".
-  * 2WD text: "2WD", "4x2", "Hi-Rider", "prerunner", "KUN16".
-  * Interior: a second short transfer lever beside the gear stick = 4x4.
-  * Underneath/front: a front differential or CV drive shafts behind the front bumper or
-    wheels = 4x4.
-  If the evidence leans one way, choose it with "medium" confidence rather than "unknown".
-- Use "unknown" only when there really is nothing to go on; then have the seller message ask
-  "Is it 4x4?".
+- Reject "wanted" ads, wrecks, parts-only (canopies, trays, wheels), written-off/repairable
+  write-off vehicles.
+- Never reject because of the cab style or because it's 2WD/4x4: both are wanted.
+
+2WD or 4x4 (variant) - look hard before answering "unknown":
+- Text in the ad: "4x4", "4WD", "low range", "dual range", "diff lock", "KUN26" = 4WD.
+  "2WD", "4x2", "Hi-Rider", "prerunner", "KUN16" = 2WD. The ad's own words beat your guess.
+- Interior: a second short transfer lever (2H/4H/4L) beside the gear stick = 4WD; none = 2WD.
+- Underneath/front: a front differential or CV drive shafts behind the front wheels = 4WD.
+- The 2WD Hi-Rider looks the same as a 4x4 from outside; a low-ride 2WD (small wheels,
+  low body, often Workmate single cab) is clearly 2WD.
+- If the evidence leans one way, choose it with "medium" confidence rather than "unknown".
+  Use "unknown" only when there's nothing to go on; then the seller message asks "Is it 2WD or 4x4?".
+
+Always fill cab_style (single / extra / dual).
 """
 
 variant_guide = """
@@ -143,26 +149,24 @@ Use the "similar listings seen recently" list as the strongest local price guide
 max_price = 20000
 min_deal_score = 5
 
-# Single cab, can't tell 2WD vs 4x4 from the ad -> you still get it, with a question for the seller.
+# Can't tell 2WD vs 4x4 -> you still get it (once, even if both searches find it), with a question for the seller.
 [searches.rules.unknown]
 max_price = 20000
 min_deal_score = 5
 
 
 # =========================================================================
-#  Search 1b: N70 Hilux 3.0 1KD 2WD, any cab, around Perth
+#  Search 1b: ALL N70 Hilux 3.0 1KD 2WDs (any cab), around Perth
 # =========================================================================
 [[searches]]
 name = "N70 Hilux 2WD"
 label = "N70 Hilux 2WD (any cab)"
-# One-time hand-over of the 2WD ads the combined search already found (no repeat alerts)
 migrate_from = "N70 Hilux single cab 4x4"
 migrate_move_variants = ["2WD"]
 migrate_copy_variants = ["unknown"]
-migrate_token = "split-2026-12-17"
+migrate_token = "split-2026-12-17"     # already done: kept so it doesn't run again
 query = "hilux 2wd"
-extra_queries = ["hilux", "hilux hi-rider", "hilux 4x2", "kun16", "hilux workmate", "hilux dual cab 2wd"]
-extra_every_runs = 2
+extra_queries = ["hilux", "hilux 4x2", "hilux hi-rider", "kun16", "hilux workmate", "hilux dual cab 2wd"]
 max_price = 12000
 lat = -31.9523          # Perth CBD
 lng = 115.8613
@@ -171,11 +175,17 @@ min_price = 4000        # drops $1 "swap" ads, parts and placeholders
 sort_by = "creation_time_descend"   # newest first
 pages = 1               # result pages per check (each page = 1 credit)
 first_run_pages = 3     # look a bit deeper the first time
+extra_every_runs = 2
 title_must_include_any = ["hilux"]
 year_min = 2006
 year_max = 2015
 recheck_on_price_drop_pct = 8   # re-check a listing if its price drops by 8%+
 variants = ["2WD", "4WD"]
+# Both Hilux searches share one AI check per ad (same brief), so an ad found by both is paid once.
+share_group = "hilux"
+# The ad's own words decide 2WD vs 4x4 when the AI isn't sure (or disagrees without high confidence).
+variant_words = { "4WD" = ["4x4", "4wd", "kun26", "low range", "dual range"], "2WD" = ["2wd", "4x2", "hi-rider", "hirider", "hi rider", "kun16", "prerunner"] }
+redecide_token = "all-cabs-2026-12-18"   # one-time: re-apply rules to earlier checks (free)
 title_exclude = [
   "wrecking", "wrecked", "parts only", "for parts", "wanted", "wtb",
   "canopy only", "tray only", "tub only", "rims only", "wheels only",
@@ -184,12 +194,12 @@ title_exclude = [
 ]
 
 brief = """
-The buyer wants a 7th-generation (N70) Toyota Hilux 2WD (KUN16R, including the high-ride
-"Hi-Rider"), built 2006-2015, with the 1KD-FTV 3.0 litre turbo-diesel engine (badged D-4D /
-3.0 TD). ANY cab style is fine: single, extra or dual cab.
-- A 4x4 (KUN26R) does NOT match (matches_target false) - another search covers 4x4s.
+The buyer wants a 7th-generation (N70) Toyota Hilux, built 2006-2015, with the 1KD-FTV 3.0 litre
+turbo-diesel engine (badged D-4D / 3.0 TD). BOTH 2WD and 4x4 are wanted, ANY cab style (single,
+extra or dual cab), any trim (Workmate, SR, SR5), any transmission, tray or tub.
+Your main jobs: (1) is it the right vehicle, (2) is it 2WD or 4x4, (3) what cab style.
 
-Must match:
+Right vehicle (matches_target):
 - N70 generation only. NOT the 2015-on N80 model (very different, angular styling).
 - 3.0 turbo-diesel 1KD only. NOT the 2.5 diesel (2KD), 2.7 petrol (2TR) or 4.0 V6 petrol (1GR).
   Good engine evidence: "3.0", "3L", "1KD", "D-4D 3.0", or chassis codes KUN16R / KUN26R.
@@ -198,18 +208,21 @@ Must match:
   If the engine isn't stated, use the photos (bonnet scoop + diesel badging suggest a
   turbo-diesel but don't separate the 2.5 from the 3.0). Unstated engine on an
   otherwise-matching ad is OK: set matches_target true and mention it in red_flags.
-- Any trim (Workmate, SR, SR5), any transmission, tray or tub.
-- Reject "wanted" ads, wrecks, parts-only, written-off/repairable write-off vehicles.
-- Always fill cab_style (single / extra / dual).
-- Deciding 2WD vs 4x4: look hard before answering "unknown". Use every photo and all text:
-  * 4x4 text: "4x4", "4WD", "low range", "high/low range", "diff lock", "dual range", "KUN26".
-  * 2WD text: "2WD", "4x2", "Hi-Rider", "prerunner", "KUN16".
-  * Interior: a second short transfer lever beside the gear stick = 4x4.
-  * Underneath/front: a front differential or CV drive shafts behind the front bumper or
-    wheels = 4x4.
-  If the evidence leans one way, choose it with "medium" confidence rather than "unknown".
-- Use "unknown" only when there really is nothing to go on; then have the seller message ask
-  "Is it 2WD or 4x4?".
+- Reject "wanted" ads, wrecks, parts-only (canopies, trays, wheels), written-off/repairable
+  write-off vehicles.
+- Never reject because of the cab style or because it's 2WD/4x4: both are wanted.
+
+2WD or 4x4 (variant) - look hard before answering "unknown":
+- Text in the ad: "4x4", "4WD", "low range", "dual range", "diff lock", "KUN26" = 4WD.
+  "2WD", "4x2", "Hi-Rider", "prerunner", "KUN16" = 2WD. The ad's own words beat your guess.
+- Interior: a second short transfer lever (2H/4H/4L) beside the gear stick = 4WD; none = 2WD.
+- Underneath/front: a front differential or CV drive shafts behind the front wheels = 4WD.
+- The 2WD Hi-Rider looks the same as a 4x4 from outside; a low-ride 2WD (small wheels,
+  low body, often Workmate single cab) is clearly 2WD.
+- If the evidence leans one way, choose it with "medium" confidence rather than "unknown".
+  Use "unknown" only when there's nothing to go on; then the seller message asks "Is it 2WD or 4x4?".
+
+Always fill cab_style (single / extra / dual).
 """
 
 variant_guide = """
@@ -254,7 +267,7 @@ Use the "similar listings seen recently" list as the strongest local price guide
 max_price = 12000
 min_deal_score = 5
 
-# Can't tell 2WD vs 4x4 from the ad -> you still get it, with a question for the seller.
+# Can't tell 2WD vs 4x4 -> you still get it (once), with "Is it 2WD or 4x4?" for the seller.
 [searches.rules.unknown]
 max_price = 12000
 min_deal_score = 5
@@ -632,7 +645,7 @@ extra_every_runs = 2
 run_every_runs = 3        # parts don't sell in minutes: search about once an hour per city to save credits
 radius_km = 500
 min_price = 200           # skips $1 / placeholder prices
-max_price = 4000
+max_price = 3000
 sort_by = "creation_time_descend"
 pages = 1
 first_run_pages = 3
@@ -714,15 +727,15 @@ so a swap may need coding or a standalone controller.
 """
 
 [searches.rules."RWD"]
-max_price = 3500
+max_price = 2500
 min_deal_score = 4
 
 [searches.rules."xDrive (AWD)"]
-max_price = 3500
+max_price = 2500
 min_deal_score = 4
 
 [searches.rules.unknown]
-max_price = 3500
+max_price = 2500
 min_deal_score = 4
 
 [[searches]]
@@ -742,7 +755,7 @@ extra_every_runs = 2
 run_every_runs = 3        # parts don't sell in minutes: search about once an hour per city to save credits
 radius_km = 500
 min_price = 200           # skips $1 / placeholder prices
-max_price = 4000
+max_price = 3000
 sort_by = "creation_time_descend"
 pages = 1
 first_run_pages = 3
@@ -824,15 +837,15 @@ so a swap may need coding or a standalone controller.
 """
 
 [searches.rules."RWD"]
-max_price = 3500
+max_price = 2500
 min_deal_score = 4
 
 [searches.rules."xDrive (AWD)"]
-max_price = 3500
+max_price = 2500
 min_deal_score = 4
 
 [searches.rules.unknown]
-max_price = 3500
+max_price = 2500
 min_deal_score = 4
 
 [[searches]]
@@ -852,7 +865,7 @@ extra_every_runs = 2
 run_every_runs = 3        # parts don't sell in minutes: search about once an hour per city to save credits
 radius_km = 500
 min_price = 200           # skips $1 / placeholder prices
-max_price = 4000
+max_price = 3000
 sort_by = "creation_time_descend"
 pages = 1
 first_run_pages = 3
@@ -934,15 +947,15 @@ so a swap may need coding or a standalone controller.
 """
 
 [searches.rules."RWD"]
-max_price = 3500
+max_price = 2500
 min_deal_score = 4
 
 [searches.rules."xDrive (AWD)"]
-max_price = 3500
+max_price = 2500
 min_deal_score = 4
 
 [searches.rules.unknown]
-max_price = 3500
+max_price = 2500
 min_deal_score = 4
 
 [[searches]]
@@ -962,7 +975,7 @@ extra_every_runs = 2
 run_every_runs = 3        # parts don't sell in minutes: search about once an hour per city to save credits
 radius_km = 500
 min_price = 200           # skips $1 / placeholder prices
-max_price = 4000
+max_price = 3000
 sort_by = "creation_time_descend"
 pages = 1
 first_run_pages = 3
@@ -1044,15 +1057,15 @@ so a swap may need coding or a standalone controller.
 """
 
 [searches.rules."RWD"]
-max_price = 3500
+max_price = 2500
 min_deal_score = 4
 
 [searches.rules."xDrive (AWD)"]
-max_price = 3500
+max_price = 2500
 min_deal_score = 4
 
 [searches.rules.unknown]
-max_price = 3500
+max_price = 2500
 min_deal_score = 4
 
 [[searches]]
@@ -1072,7 +1085,7 @@ extra_every_runs = 2
 run_every_runs = 3        # parts don't sell in minutes: search about once an hour per city to save credits
 radius_km = 500
 min_price = 200           # skips $1 / placeholder prices
-max_price = 4000
+max_price = 3000
 sort_by = "creation_time_descend"
 pages = 1
 first_run_pages = 3
@@ -1154,13 +1167,13 @@ so a swap may need coding or a standalone controller.
 """
 
 [searches.rules."RWD"]
-max_price = 3500
+max_price = 2500
 min_deal_score = 4
 
 [searches.rules."xDrive (AWD)"]
-max_price = 3500
+max_price = 2500
 min_deal_score = 4
 
 [searches.rules.unknown]
-max_price = 3500
+max_price = 2500
 min_deal_score = 4

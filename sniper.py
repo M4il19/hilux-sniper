@@ -635,6 +635,27 @@ Other listing fields from the API:
     return result, usage
 
 
+def apply_ad_words(a: dict, listing: dict, item: dict | None, search: dict) -> dict:
+    """If the ad's own title/description names the variant (e.g. "4x4" or "2WD") and the AI
+    was unsure or disagreed without high confidence, go with the ad's words.
+    config: variant_words = { "4WD" = [...], "2WD" = [...] }"""
+    words = search.get("variant_words") or {}
+    if not words or not a.get("matches_target"):
+        return a
+    text = " " + (listing.get("title") or "") + " " + (item_description(item) if item else "") + " "
+    text = re.sub(r"[^a-z0-9/+-]+", " ", text.lower())
+    hits = [v for v, ws in words.items()
+            if any(re.search(r"(?<![a-z0-9])" + re.escape(w.lower()) + r"(?![a-z0-9])", text) for w in ws)]
+    if len(hits) == 1:
+        v = hits[0]
+        if a.get("variant") != v and (a.get("variant") == "unknown" or a.get("variant_confidence") != "high"):
+            a = dict(a)
+            a["ai_variant"] = a.get("variant")
+            a["variant"], a["variant_confidence"] = v, "high"
+            a["variant_evidence"] = f"The ad itself says {v}. " + (a.get("variant_evidence") or "")
+    return a
+
+
 def decide(assessment: dict, listing: dict, search: dict) -> tuple[bool, str]:
     if not assessment.get("matches_target"):
         return False, "not the target item: " + (assessment.get("mismatch_reason") or "")
@@ -653,6 +674,8 @@ def decide(assessment: dict, listing: dict, search: dict) -> tuple[bool, str]:
     price = listing.get("price")
     if price is not None and rule.get("max_price") and price > rule["max_price"]:
         return False, f"{variant} over max price ${rule['max_price']:,}"
+    if price is not None and rule.get("min_price") and price < rule["min_price"]:
+        return False, f"{variant} under ${rule['min_price']:,}: covered by another search"
     score = int(assessment.get("deal_score", 0))
     if score < int(rule.get("min_deal_score", 1)):
         return False, f"{variant} deal score {score} below {rule.get('min_deal_score')}"
@@ -797,11 +820,16 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
         key = f"requeue:{search['name']}"
         if token and meta_get(db, key) != token:
             n = 0
-            for r in db.execute("SELECT * FROM listings WHERE search=? AND status IN ('assessed','filtered')",
-                                (search["name"],)).fetchall():
+            max_age = search.get("requeue_max_age_days")
+            since = (now_local - timedelta(days=float(max_age))).isoformat(timespec="seconds") if max_age else ""
+            for r in db.execute("SELECT * FROM listings WHERE search=? AND status IN ('assessed','filtered') "
+                                "AND COALESCE(last_seen, '') >= ?", (search["name"], since)).fetchall():
                 if r["status"] == "assessed":
                     a = json.loads(r["assessment"]) if r["assessment"] else {}
                     if a.get("matches_target") and not search.get("requeue_matches"):
+                        continue
+                    words = search.get("requeue_reason_words")
+                    if words and not any(w in (r["reason"] or "").lower() for w in words):
                         continue
                 else:
                     ok, _ = prefilter({"title": r["title"], "price": r["price"]}, search)
@@ -911,6 +939,112 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
         per_day += max_checks - per_run
         per_run = max_checks
     searches = {s["name"]: s for s in cfg["searches"]}
+
+    def siblings(search):
+        grp = search.get("share_group")
+        return [n for n, x in searches.items() if grp and x.get("share_group") == grp and n != search["name"]]
+
+    def sibling_alerted(row_id, search):
+        sib = siblings(search)
+        if not sib:
+            return False
+        return db.execute(f"SELECT 1 FROM listings WHERE id=? AND status='alerted' AND search IN ({','.join('?'*len(sib))})",
+                          (row_id, *sib)).fetchone() is not None
+
+    def hand_over(row_id, a, listing, search):
+        """The AI says this ad is the other kind (e.g. a 4x4 found by the 2WD search): add it to the
+        sibling search that wants it, so it's judged by that search's rules in this same run."""
+        for name in siblings(search):
+            sib = searches[name]
+            if a.get("variant") in (None, "unknown") or a.get("variant") not in sib.get("rules", {}):
+                continue
+            if listing.get("price") is not None and sib.get("max_price") and listing["price"] > sib["max_price"]:
+                continue
+            if db.execute("SELECT 1 FROM listings WHERE id=? AND search=?", (row_id, name)).fetchone():
+                continue
+            src = db.execute("SELECT * FROM listings WHERE id=? AND search=?", (row_id, search["name"])).fetchone()
+            cols = [r["name"] for r in db.execute("PRAGMA table_info(listings)")]
+            vals = [name if c == "search" else ("pending" if c == "status" else src[c]) for c in cols]
+            db.execute(f"INSERT INTO listings ({', '.join(cols)}) VALUES ({', '.join('?'*len(cols))})", vals)
+
+    def settle(row, a, src_reason, photo_url):
+        """Use an assessment for this search's row: decide with THIS search's rules, alert if wanted."""
+        search = searches[row["search"]]
+        listing = {k: row[k] for k in ("id", "title", "price", "url", "location", "photo")}
+        if a.get("screened"):
+            db.execute("UPDATE listings SET status='assessed', reason=?, assessment=? WHERE id=? AND search=?",
+                       (src_reason, json.dumps(a), row["id"], row["search"]))
+            return "assessed", src_reason
+        alert, why = decide(a, listing, search)
+        status = "assessed"
+        if alert and sibling_alerted(row["id"], search):
+            alert, why = False, why + " (already sent by the other search)"
+        if alert:
+            try:
+                photos = download_photos([photo_url], 1) if photo_url else []
+                if dry_run:
+                    log("  [dry run] would alert:\n" + "\n".join(format_alert(listing, a, search)))
+                else:
+                    send_alert(listing, a, search, photos[0] if photos else None)
+                    bump_usage(db, today, alerts=1)
+                status = "alerted"
+                stats["alerts"] += 1
+            except Exception as e:
+                log(f"  alert failed for {row['id']}: {e}")
+        db.execute("""UPDATE listings SET status=?, reason=?, assessment=?, variant=?, year=?, odometer_km=?,
+                      deal_score=?, alerted_at=?, photo=COALESCE(photo, ?) WHERE id=? AND search=?""",
+                   (status, why, json.dumps(a), a.get("variant"), a.get("year"), a.get("odometer_km"),
+                    a.get("deal_score"), now if status == "alerted" else None, photo_url,
+                    row["id"], row["search"]))
+        return status, why
+
+    def share_from_siblings():
+        n = 0
+        for name, search in searches.items():
+            sib = siblings(search)
+            if not sib:
+                continue
+            marks_ = ",".join("?" * len(sib))
+            for r in db.execute("SELECT * FROM listings WHERE search=? AND status='pending'", (name,)).fetchall():
+                src = db.execute(
+                    f"SELECT * FROM listings WHERE id=? AND search IN ({marks_}) AND assessment IS NOT NULL "
+                    "AND status IN ('assessed','alerted') AND (price IS ? OR price=?) "
+                    "ORDER BY rowid DESC LIMIT 1", (r["id"], *sib, r["price"], r["price"])).fetchone()
+                if not src:
+                    continue
+                status, why = settle(dict(r), json.loads(src["assessment"]), src["reason"], src["photo"])
+                log(f"  shared check for listing {r['id']} ({name}): {status} ({why})")
+                n += 1
+        db.commit()
+        return n
+
+    # One-time: re-apply rules to ads the AI already judged as the right vehicle, after the rules
+    # changed (config: redecide_token). Free: no new AI check. Only alerts on ads seen in the last 2 days.
+    for name, search in searches.items():
+        token, key = search.get("redecide_token"), f"redecide:{name}"
+        if not token or meta_get(db, key) == token:
+            continue
+        recent = (now_local - timedelta(hours=48)).isoformat(timespec="seconds")
+        n = 0
+        for r in db.execute("SELECT * FROM listings WHERE search=? AND status='assessed' AND assessment IS NOT NULL",
+                            (name,)).fetchall():
+            a = json.loads(r["assessment"])
+            if not a.get("matches_target") or a.get("screened"):
+                continue
+            a = apply_ad_words(a, dict(r), None, search)
+            if (r["last_seen"] or "") < recent:
+                ok, why = decide(a, dict(r), search)
+                db.execute("UPDATE listings SET reason=?, assessment=?, variant=? WHERE id=? AND search=?",
+                           (why + ("" if not ok else " (older ad, no alert sent)"), json.dumps(a),
+                            a.get("variant"), r["id"], name))
+            else:
+                settle(dict(r), a, r["reason"], r["photo"])
+            n += 1
+        meta_set(db, key, token)
+        db.commit()
+        log(f"Re-applied rules to {n} earlier checks for '{name}'")
+
+    share_from_siblings()
     marks = ",".join("?" * len(searches))
     rows = db.execute(
         f"SELECT * FROM listings WHERE status='pending' AND search IN ({marks}) "
@@ -924,6 +1058,17 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
         for k in list(by_search):
             if by_search[k]:
                 queue.append(by_search[k].pop(0))
+    # An ad found by two searches that share a brief is checked once; the other copy reuses it.
+    seen_ids, deduped = set(), []
+    for r in queue:
+        grp = searches[r["search"]].get("share_group")
+        key = (grp, r["id"]) if grp else None
+        if key and key in seen_ids:
+            continue
+        if key:
+            seen_ids.add(key)
+        deduped.append(r)
+    queue = deduped
     allowed = max(0, min(per_run, per_day - get_usage(db, today)["ai_checks"]))
     if len(queue) > allowed:
         log(f"{len(queue) - allowed} listings left for later runs (limits).")
@@ -949,6 +1094,7 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
         listing["price"] = to_number(dig(item, "price.amount")) or listing["price"]
         listing["location"] = dig(item, "location_text") or listing["location"]
         a, usage = assess_listing(cfg, search, listing, item, comps[row["search"]], today)
+        a = apply_ad_words(a, listing, item, search)
         res.update(kind="assessed", a=a, usage=usage, item=item, listing=listing)
         return res
 
@@ -1012,6 +1158,8 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
             stats["assessed"] += 1
             alert, why = decide(a, listing, search)
             status = "assessed"
+            if alert and sibling_alerted(row["id"], search):
+                alert, why = False, why + " (already sent by the other search)"
             if alert:
                 try:
                     photos = download_photos(item_photo_urls(item), 1)
@@ -1035,7 +1183,12 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
                  now if status == "alerted" else None, item_photos[0] if item_photos else None,
                  dig(item, "creation_time"), listing["location"], row["id"], row["search"]))
             log(f"  checked listing {row['id']}: {status} ({why})")
+            if a.get("matches_target"):
+                hand_over(row["id"], a, listing, search)
             db.commit()
+
+    if share_from_siblings():
+        pass  # copies waiting on this run's checks are now settled too
 
     # 3) Are the good ones still for sale? Re-check matches every few hours so sold ads
     #    drop off the page (and you're told on Telegram if one you were sent has gone).
@@ -1089,10 +1242,12 @@ def run_once(cfg: dict, db, dry_run: bool = False, backfill_pages: int = 0,
 # --------------------------------------------------------------------------- #
 # Web page export (GitHub Pages)
 # --------------------------------------------------------------------------- #
-def listing_category(status: str, a: dict | None) -> str:
+def listing_category(status: str, a: dict | None, reason: str = "") -> str:
     if status == "alerted":
         return "alert"
     if status == "assessed":
+        if a and a.get("matches_target") and re.match(r"variant .* not wanted", reason or ""):
+            return "other"   # right vehicle, wrong kind for this search (e.g. a 4x4 in the 2WD list)
         return "match" if a and a.get("matches_target") else "rejected"
     if status == "gone":
         return "gone"
@@ -1141,7 +1296,7 @@ def export_site(cfg: dict, db, outdir: Path) -> int:
             "url": r["url"], "location": r["location"], "photo": r["photo"],
             "created": r["created"], "first_seen": r["first_seen"], "last_seen": r["last_seen"],
             "status": r["status"], "reason": r["reason"], "alerted_at": r["alerted_at"],
-            "category": listing_category(r["status"], a),
+            "category": listing_category(r["status"], a, r["reason"]),
         }
         if a:
             item["ai"] = {k: a.get(k) for k in keep if a.get(k) not in (None, "", [])}
