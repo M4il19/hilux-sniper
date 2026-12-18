@@ -200,7 +200,7 @@ function card(l) {
   if (a.estimated_fair_price) price.appendChild(el("small", null, "fair ~" + money(a.estimated_fair_price)));
   body.appendChild(price);
   body.appendChild(el("div", "title", l.title || "Untitled"));
-  const facts = [a.year, km(a.odometer_km), a.transmission && a.transmission !== "unknown" ? a.transmission : null].filter(Boolean).join(" · ");
+  const facts = [a.year, km(a.odometer_km), a.transmission && a.transmission !== "unknown" ? a.transmission : null, a.cab_style && !["unknown", "not applicable"].includes(a.cab_style) ? a.cab_style + " cab" : null].filter(Boolean).join(" · ");
   if (facts) body.appendChild(el("div", "meta", facts));
   body.appendChild(el("div", "meta", [l.location, ago(l.created || l.first_seen)].filter(Boolean).join(" · ")));
 
@@ -231,7 +231,7 @@ function openDetail(l) {
 
   body.appendChild(el("h2", null, money(l.price)));
   body.appendChild(el("p", null, l.title || ""));
-  const facts = [a.year, km(a.odometer_km), a.transmission !== "unknown" ? a.transmission : null, l.location].filter(Boolean).join(" · ");
+  const facts = [a.year, km(a.odometer_km), a.transmission !== "unknown" ? a.transmission : null, a.cab_style && !["unknown", "not applicable"].includes(a.cab_style) ? a.cab_style + " cab" : null, l.location].filter(Boolean).join(" · ");
   if (facts) body.appendChild(el("p", "meta", facts));
 
   const chips = el("div", "chips");
