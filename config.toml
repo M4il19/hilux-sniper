@@ -64,9 +64,9 @@ share_group = "hilux"
 variant_words = { "4WD" = ["4x4", "4wd", "kun26", "low range", "dual range"], "2WD" = ["2wd", "4x2", "hi-rider", "hirider", "hi rider", "kun16", "prerunner"] }
 redecide_token = "all-cabs-2026-12-18"   # one-time: re-apply rules to earlier checks (free)
 # One-time: re-check ads that were thrown out only for being a dual/extra cab (seen in the last 7 days)
-requeue_token = "fresh-checks-2026-12-18b"
-requeue_old_checks_only = true   # one-time: re-check rejections made under the old rules (last 3 days)
-requeue_max_age_days = 3
+requeue_token = "cab-rejects-2026-12-18c"
+requeue_old_checks_only = true   # one-time: re-check rejections made under the old rules (last 10 days)
+requeue_max_age_days = 10
 title_exclude = [
   "wrecking", "wrecked", "parts only", "for parts", "wanted", "wtb",
   "canopy only", "tray only", "tub only", "rims only", "wheels only",
