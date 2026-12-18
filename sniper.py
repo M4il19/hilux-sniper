@@ -1300,7 +1300,7 @@ def export_site(cfg: dict, db, outdir: Path) -> int:
     """Write listings.json + the page into outdir. Returns number of listings exported."""
     outdir.mkdir(parents=True, exist_ok=True)
     keep = ("matches_target", "mismatch_reason", "variant", "variant_confidence",
-            "variant_evidence", "year", "odometer_km", "transmission", "condition_notes",
+            "variant_evidence", "cab_style", "year", "odometer_km", "transmission", "condition_notes",
             "estimated_fair_price", "deal_score", "deal_reasoning", "scam_risk", "red_flags",
             "seller_message")
     out = []

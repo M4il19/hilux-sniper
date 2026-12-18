@@ -16,7 +16,7 @@ max_photos = 10                # photos sent to the AI per listing
 # Speed + budget
 parallel_checks = 4            # ads checked at the same time
 max_ai_checks_per_run = 20     # full photo checks per run
-max_ai_checks_per_day = 60     # ~US$0.02 each with Sonnet -> worst case ~US$1.20/day
+max_ai_checks_per_day = 100    # ~US$0.02 each with Sonnet -> worst case ~US$2/day
 # Quick pre-check: a cheap model looks at the title + first photo and drops obvious
 # misses (dual cabs, wrong model) before the full check. Turn off per search with
 # quick_screen = false if you think it's dropping good ones.
